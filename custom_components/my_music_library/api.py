@@ -500,6 +500,12 @@ def _normalize_browse_item(item: dict) -> dict:
         if _path.startswith("folder/"):
             uri = f"{_scheme}://{_path[len('folder/'):]}"
 
+    # Folders: keep MA's own `uri` ("provider://folder/<path>") to play them.
+    # The navigation path above, without "folder/", reads as media type
+    # "Disco" in "…://Disco/ABBA Gold" and MA fails with "unknown" (issue #25).
+    raw_uri = str(item.get("uri") or "")
+    play_uri = raw_uri if is_folder and "://folder/" in raw_uri else ""
+
     thumbnail = _item_thumb_url(item)
 
     artist = item.get("media_artist") or ""
@@ -518,6 +524,7 @@ def _normalize_browse_item(item: dict) -> dict:
         "subtitle": artist,
         "duration": float(duration) if duration else 0,
         "is_folder": is_folder,
+        "play_uri": play_uri,
     }
 
 

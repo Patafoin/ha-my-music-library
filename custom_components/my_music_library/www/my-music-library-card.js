@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.20.2";
+const CARD_VERSION = "4.20.3";
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
 const MARQUEE_DELAY_MS = 3000;
 const MARQUEE_END_PAUSE_MS = 1500;
@@ -7007,12 +7007,13 @@ class MyMusicLibraryCard extends HTMLElement {
         const playBtn = e.target.closest(".browse-play-btn");
         const row = e.target.closest(".browse-item");
         if (!row) return;
-        const { uri: itemUri, type, folder, title, subtitle, thumb } = row.dataset;
+        const { uri: itemUri, playUri, type, folder, title, subtitle, thumb } = row.dataset;
         const card = this.shadowRoot.querySelector(".card-root");
 
         if (playBtn) {
           e.stopPropagation();
-          this._playItem(itemUri, type || "music");
+          // A folder plays from MA's "…://folder/…" URI, not from its navigation path (issue #25)
+          this._playItem(playUri || itemUri, type || "music");
           this._showPlayerTab(card);
           return;
         }
@@ -7094,6 +7095,7 @@ class MyMusicLibraryCard extends HTMLElement {
     return `
       <div class="browse-item"
         data-uri="${this._esc(item.uri)}"
+        data-play-uri="${this._esc(item.play_uri || "")}"
         data-type="${this._esc(type)}"
         data-folder="${isFolder}"
         data-back="false"

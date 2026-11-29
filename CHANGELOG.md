@@ -2,6 +2,10 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.20.3 — Play a local folder
+
+- **Fix** — Browse: the play button of a local folder (filesystem source) now plays the whole folder, as in Music Assistant, instead of failing with *No media controller available for media type: unknown* ([#25](https://github.com/Patafoin/ha-my-music-library/issues/25)). The card sent Music Assistant the folder's navigation path instead of its playable URI (`…://folder/…`).
+
 ## 4.20.2 — Browse tab, one source per tab, exposed tab
 
 > 4.20.0 and 4.20.1 were never published: everything below is new since 4.19.1.
