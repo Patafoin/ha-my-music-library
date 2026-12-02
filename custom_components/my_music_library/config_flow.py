@@ -17,6 +17,7 @@ from homeassistant.config_entries import (
     OptionsFlow,
     SubentryFlowResult,
 )
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -42,8 +43,10 @@ from .const import (
     CONF_MA_TOKEN,
     CONF_MA_URL,
     CONF_PROFILE_NAME,
+    CONF_REPORT_MISSING_PLAYERS,
     CONFIG_ENTRY_VERSION,
     DEFAULT_OUTPUT_MODE,
+    DEFAULT_REPORT_MISSING_PLAYERS,
     DEFAULT_TAB,
     DOMAIN,
     NAME,
@@ -52,25 +55,51 @@ from .const import (
 )
 
 
+# Availability dot in front of a player's name in the option lists (4.21.0).
+AVAILABLE_MARK = "🟢"
+UNAVAILABLE_MARK = "🔴"
+
+
+def _player_label(hass: HomeAssistant, entity_id: str, name: str) -> str:
+    """`name` behind a green (available) or red (unavailable, or no state at all) dot."""
+    state = hass.states.get(entity_id)
+    available = state is not None and state.state != STATE_UNAVAILABLE
+    return f"{AVAILABLE_MARK if available else UNAVAILABLE_MARK} {name}"
+
+
+def _labelled(hass: HomeAssistant, names: dict[str, str]) -> dict[str, str]:
+    """{entity_id: name} → {entity_id: dot + name}, sorted by name."""
+    return {
+        eid: _player_label(hass, eid, name)
+        for eid, name in sorted(names.items(), key=lambda x: (x[1].lower(), x[0]))
+    }
+
+
 def _get_mml_players(hass: HomeAssistant) -> dict[str, str]:
-    """Return {entity_id: friendly_name} for our own media_player entities."""
+    """Return {entity_id: dot + friendly name} for our own enabled media_player entities, by name."""
     ent_reg = er.async_get(hass)
     players: dict[str, str] = {}
     for entity in ent_reg.entities.values():
         if entity.platform == DOMAIN and entity.domain == "media_player" and not entity.disabled:
             state = hass.states.get(entity.entity_id)
-            name = state.attributes.get("friendly_name", entity.entity_id) if state else entity.entity_id
+            name = state.attributes.get("friendly_name", entity.entity_id) if state else (
+                entity.name or entity.original_name or entity.entity_id
+            )
             players[entity.entity_id] = name
-    return players
+    return _labelled(hass, players)
 
 
 def _get_all_players(hass: HomeAssistant) -> dict[str, str]:
-    """Return {entity_id: friendly_name} for all non-unavailable media_player entities."""
-    players: dict[str, str] = {}
-    for state in hass.states.async_all("media_player"):
-        if state.state != "unavailable":
-            players[state.entity_id] = state.attributes.get("friendly_name", state.entity_id)
-    return dict(sorted(players.items(), key=lambda x: x[1].lower()))
+    """Return {entity_id: dot + friendly name} for every media_player entity, by name.
+
+    Unavailable ones are listed too (red dot): a hidden player that is switched
+    off must stay hidden when the options are saved.
+    """
+    players = {
+        state.entity_id: state.attributes.get("friendly_name", state.entity_id)
+        for state in hass.states.async_all("media_player")
+    }
+    return _labelled(hass, players)
 
 
 def _validate_url(url: str) -> str | None:
@@ -231,7 +260,9 @@ class MyMusicLibraryConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class MyMusicLibraryOptionsFlow(OptionsFlow):
-    """Handle options for My Music Library (default player, excluded players, output panel mode, debug).
+    """Handle options for My Music Library.
+
+    Default player, excluded players, output panel mode, missing-players Repairs issue, debug.
 
     A second step, "exposed_cards", follows when cards expose their tab (card_tabs.py): it removes them.
     """
@@ -269,6 +300,10 @@ class MyMusicLibraryOptionsFlow(OptionsFlow):
             self.config_entry.options.get(CONF_DEBUG_MODE, False)
         )
 
+        current_report_missing: bool = bool(
+            self.config_entry.options.get(CONF_REPORT_MISSING_PLAYERS, DEFAULT_REPORT_MISSING_PLAYERS)
+        )
+
         current_output_mode = self.config_entry.options.get(CONF_DEFAULT_OUTPUT_MODE, DEFAULT_OUTPUT_MODE)
         if current_output_mode not in OUTPUT_MODES:
             current_output_mode = DEFAULT_OUTPUT_MODE
@@ -296,6 +331,7 @@ class MyMusicLibraryOptionsFlow(OptionsFlow):
                         translation_key=CONF_DEFAULT_OUTPUT_MODE,
                     )
                 ),
+                vol.Optional(CONF_REPORT_MISSING_PLAYERS, default=current_report_missing): bool,
                 vol.Optional(CONF_DEBUG_MODE, default=current_debug): bool,
             }
         )
@@ -508,7 +544,7 @@ def _allowed_players_field(hass: HomeAssistant, current: list[str]) -> dict[Any,
             SelectSelectorConfig(
                 options=[
                     {"value": eid, "label": name}
-                    for eid, name in sorted(players.items(), key=lambda x: x[1].lower())
+                    for eid, name in players.items()
                 ],
                 multiple=True,
                 mode=SelectSelectorMode.LIST,
@@ -524,6 +560,6 @@ def _default_player_field(hass: HomeAssistant, current: str) -> dict[Any, Any]:
         current = ""
     return {
         vol.Optional(CONF_DEFAULT_PLAYER, default=current): vol.In(
-            {"": "—", **dict(sorted(players.items(), key=lambda x: x[1].lower()))}
+            {"": "—", **players}
         )
     }

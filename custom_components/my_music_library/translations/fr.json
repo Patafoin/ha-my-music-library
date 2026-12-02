@@ -97,16 +97,18 @@
     "step": {
       "init": {
         "title": "Paramètres des lecteurs",
-        "description": "Sélectionnez les lecteurs à masquer dans le sélecteur de périphérique. Vous pouvez aussi saisir un motif avec wildcard (ex. `media_player.browser_mod_*`) et appuyer sur Entrée pour exclure tous les lecteurs correspondants.",
+        "description": "Sélectionnez les lecteurs à masquer dans le sélecteur de périphérique. Vous pouvez aussi saisir un motif avec wildcard (ex. `media_player.browser_mod_*`) et appuyer sur Entrée pour exclure tous les lecteurs correspondants.\n\n🟢 disponible · 🔴 indisponible.",
         "data": {
           "default_player": "Lecteur par défaut",
           "excluded_players": "Lecteurs masqués",
+          "report_missing_players": "Signaler les lecteurs disparus de Music Assistant",
           "debug_mode": "Activer les logs de débogage",
           "default_output_mode": "Mode d'ouverture du panneau des sorties"
         },
         "data_description": {
           "debug_mode": "Quand activé, des logs détaillés apparaissent dans les journaux HA (filtre : my_music_library) et dans la console du navigateur (F12). Quand désactivé, c'est le niveau défini par `logger:` dans configuration.yaml qui s'applique (par défaut dans HA : warning). Désactivez après le débogage.",
-          "default_output_mode": "Mode affiché en premier quand vous ouvrez le panneau des sorties depuis la carte (ligne de sortie)."
+          "default_output_mode": "Mode affiché en premier quand vous ouvrez le panneau des sorties depuis la carte (ligne de sortie).",
+          "report_missing_players": "Affiche une alerte dans Réparations listant les lecteurs multimédias dont le lecteur Music Assistant n'existe plus (une enceinte revenue sous un autre identifiant, par exemple), d'où vous pouvez les supprimer. Les lecteurs que Music Assistant retire lui-même sont toujours supprimés aussitôt."
         }
       },
       "exposed_cards": {

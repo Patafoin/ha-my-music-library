@@ -2,7 +2,7 @@
 
 A full-featured Music Assistant player card for Home Assistant: now playing, live queue, search, library and artist pages, playlists, and an output panel to move or group the music between speakers — with its own `media_player` entities for your automations.
 
-![Version](https://img.shields.io/badge/version-4.20.3-blue)
+![Version](https://img.shields.io/badge/version-4.21.0-blue)
 ![HA](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-brightgreen)
 [![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-default-41BDF5)](https://hacs.xyz/)
 
@@ -48,7 +48,7 @@ Step-by-step guide: **[Upgrading from 3.x](#upgrading-from-3x)**.
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Upgrading from 3.x](#upgrading-from-3x)
-- [Integration options](#integration-options) — default player, hidden players, output panel mode, debug logging
+- [Integration options](#integration-options) — default player, hidden players, output panel mode, players gone from Music Assistant, debug logging
 - [Profiles — one Music Assistant account per user](#profiles--one-music-assistant-account-per-user)
 - [Adding the card to a dashboard](#adding-the-card-to-a-dashboard)
 - [Card configuration (YAML)](#card-configuration-yaml) — tabs, library sections, playlist tab, nav bar
@@ -178,6 +178,8 @@ Everything else — the card YAML configuration (tabs, sections, layouts, nav bu
 
 After installation, you can configure additional options via **Settings > Devices & Services > My Music Library > Configure**.
 
+In the player lists (here and in [profiles](#profiles--one-music-assistant-account-per-user)), a dot in front of each name shows whether the player is available right now: 🟢 available, 🔴 unavailable (switched off, disconnected, or gone from Music Assistant).
+
 ### Default player
 
 The player the card selects when it opens (until the user picks another one, which is remembered per browser). Leave on *Auto-detect* to use the first available player.
@@ -191,6 +193,10 @@ You can also type a **wildcard pattern** (e.g. `media_player.browser_mod_*`) and
 ### Output panel opens on
 
 The mode shown first each time the output panel opens: **Switch** (default), **Group** or **Control**. If you mostly pick which speaker the card controls, choose *Control* to save a tap. Open cards pick up the change when they reload.
+
+### Report players gone from Music Assistant
+
+On by default. When a media player's Music Assistant player no longer exists (typically a speaker that came back under another identifier, leaving an old unavailable copy behind), a fixable issue in **Settings > Repairs** lists them and lets you delete them. Turn this option off if you don't want that alert: the issue disappears, and you can still delete such a player from its device page. Players that Music Assistant removes itself are always deleted at once, whatever this option.
 
 ### Debug logging
 
@@ -879,7 +885,7 @@ If something isn't working as expected:
 | An automation using `music_assistant.play_media` fails | That action only works on the official integration's entities: use `my_music_library.play_media` |
 | Library is empty | The library only shows favorites: favorite some items in Music Assistant, or use Search / Browse mode; also try the source filter (All / Local / Streaming) |
 | No players found | Make sure at least one My Music Library media player entity is enabled and not `unavailable` |
-| Old copies of a player (`_2`, `_3`, unavailable) after a device came back | Music Assistant saw it under a new identifier (for Squeezelite: its MAC address — set a fixed one in the player's settings). Delete the old ones from Settings > Repairs, or from their device page |
+| Old copies of a player (`_2`, `_3`, unavailable) after a device came back | Music Assistant saw it under a new identifier (for Squeezelite: its MAC address — set a fixed one in the player's settings). Delete the old ones from Settings > Repairs (if the option *Report players gone from Music Assistant* is on), or from their device page |
 | Players missing from picker | Check that they're not in the hidden players list (integration options), and — with [profiles](#profiles--one-music-assistant-account-per-user) — that they're ticked in the user's profile (**Allowed outputs**), or, with none ticked, allowed by the player filter of their Music Assistant account |
 | A user sees someone else's library | They have no profile (they use the setup account), or their profile's token was created by another Music Assistant user: create the token while logged in as them (see [Profiles](#profiles--one-music-assistant-account-per-user)) |
 | "Not connected" banner for one user only | Their profile's token was revoked or expired (Music Assistant tokens last one year): open the profile (⋮ > Reconfigure) and paste a new token |
@@ -896,7 +902,7 @@ custom_components/my_music_library/
 │                        # debug mode toggle
 ├── manifest.json        # Integration metadata (version, dependencies)
 ├── config_flow.py       # UI configuration flow (setup: URL + token, re-authentication,
-│                        # options: default player, hidden players, output panel mode, debug mode;
+│                        # options: default player, hidden players, output panel mode, missing players alert, debug mode;
 │                        # profiles: Music Assistant token ↔ Home Assistant users)
 ├── mass_connection.py   # Own Music Assistant connections (connect, listen, auto-reload)
 ├── profiles.py          # Profiles: one Music Assistant connection per profile, per-request profile

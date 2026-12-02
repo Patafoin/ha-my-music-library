@@ -12,6 +12,9 @@ CONF_DEBUG_MODE = "debug_mode"
 CONF_EXCLUDED_PLAYERS = "excluded_players"
 # Mode the card's output panel opens on (options): switch | group | control
 CONF_DEFAULT_OUTPUT_MODE = "default_output_mode"
+# Repairs issue listing our media_players whose MA player is gone (options, default on)
+CONF_REPORT_MISSING_PLAYERS = "report_missing_players"
+DEFAULT_REPORT_MISSING_PLAYERS = True
 
 # Profiles (config subentries): one Music Assistant account (token) ↔ the Home Assistant users who may use it
 SUBENTRY_TYPE_PROFILE = "profile"

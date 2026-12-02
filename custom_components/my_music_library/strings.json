@@ -97,16 +97,18 @@
     "step": {
       "init": {
         "title": "Player settings",
-        "description": "Select players to hide from the device picker. You can also type a wildcard pattern (e.g. `media_player.browser_mod_*`) and press Enter to exclude all matching players.",
+        "description": "Select players to hide from the device picker. You can also type a wildcard pattern (e.g. `media_player.browser_mod_*`) and press Enter to exclude all matching players.\n\n🟢 available · 🔴 unavailable.",
         "data": {
           "default_player": "Default player device",
           "excluded_players": "Hidden players",
+          "report_missing_players": "Report players gone from Music Assistant",
           "debug_mode": "Enable debug logging",
           "default_output_mode": "Output panel opens on"
         },
         "data_description": {
           "debug_mode": "When enabled, detailed logs appear in HA logs (filter: my_music_library) and in the browser console (F12). When disabled, the level set by `logger:` in configuration.yaml applies (HA default: warning). Disable after debugging.",
-          "default_output_mode": "Mode shown first when you open the output panel from the card (output row)."
+          "default_output_mode": "Mode shown first when you open the output panel from the card (output row).",
+          "report_missing_players": "Raises a Repairs alert listing the media players whose Music Assistant player no longer exists (a speaker that came back under another id, for instance), from which you can delete them. Players Music Assistant removes itself are always deleted at once."
         }
       },
       "exposed_cards": {

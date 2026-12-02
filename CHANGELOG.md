@@ -2,6 +2,12 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.21.0 — Missing players alert option, availability dots
+
+- **New** — integration option **Report players gone from Music Assistant** (on by default): turn it off to stop the Repairs alert listing media players whose Music Assistant player no longer exists. Players Music Assistant removes itself are still deleted at once. See [Report players gone from Music Assistant](README.md#report-players-gone-from-music-assistant).
+- **New** — in the integration options and in profiles, every player list shows a 🟢 / 🔴 dot in front of each name: available or unavailable right now.
+- **Fix** — integration options: a hidden player that was unavailable when the options were opened is no longer dropped from the hidden players when saving (unavailable players were left out of the list).
+
 ## 4.20.3 — Play a local folder
 
 - **Fix** — Browse: the play button of a local folder (filesystem source) now plays the whole folder, as in Music Assistant, instead of failing with *No media controller available for media type: unknown* ([#25](https://github.com/Patafoin/ha-my-music-library/issues/25)). The card sent Music Assistant the folder's navigation path instead of its playable URI (`…://folder/…`).

@@ -12,7 +12,8 @@ behind, unavailable, under the same name.
 - MA no longer knows a player at all (it forgets disconnected players when it
   restarts): a fixable Repairs issue lists them, and the fix flow deletes the
   ones the user ticks. Never automatic: a speaker that is merely switched off
-  when MA starts is missing from its list too.
+  when MA starts is missing from its list too. The option
+  `report_missing_players` (4.21.0, default on) turns this issue off.
 - Such a device can also be deleted from its device page
   (`async_remove_config_entry_device` in `__init__.py`).
 """
@@ -31,7 +32,7 @@ from homeassistant.helpers.event import async_call_later
 from music_assistant_models.enums import EventType
 from music_assistant_models.event import MassEvent
 
-from .const import DOMAIN
+from .const import CONF_REPORT_MISSING_PLAYERS, DEFAULT_REPORT_MISSING_PLAYERS, DOMAIN
 from .entity import UNIQUE_ID_PREFIX
 
 if TYPE_CHECKING:
@@ -124,10 +125,15 @@ def async_get_player_device(
     return dev_reg.async_get_device(identifiers={identifier})
 
 
+def report_enabled(entry: MyMusicLibraryConfigEntry) -> bool:
+    """Whether the user wants the missing-players Repairs issue (options)."""
+    return bool(entry.options.get(CONF_REPORT_MISSING_PLAYERS, DEFAULT_REPORT_MISSING_PLAYERS))
+
+
 @callback
 def async_update_issue(hass: HomeAssistant, entry: MyMusicLibraryConfigEntry) -> None:
     """Create, refresh or delete the missing-players Repairs issue."""
-    players = async_find_missing(hass, entry)
+    players = async_find_missing(hass, entry) if report_enabled(entry) else []
     if not players:
         ir.async_delete_issue(hass, DOMAIN, ISSUE_MISSING_PLAYERS)
         return
@@ -148,8 +154,8 @@ def async_track_missing(hass: HomeAssistant, entry: MyMusicLibraryConfigEntry) -
     """Check for missing players MISSING_CHECK_DELAY after setup, then on every change.
 
     Changes: a player added to or removed from MA, a media_player registry
-    entry changed (deleted from the UI, for instance). Returns the unsubscribe
-    callback.
+    entry changed (deleted from the UI, for instance), the options changed
+    (`report_missing_players`). Returns the unsubscribe callback.
     """
     mass = entry.runtime_data.mass
     started = False
@@ -190,12 +196,18 @@ def async_track_missing(hass: HomeAssistant, entry: MyMusicLibraryConfigEntry) -
         er.EVENT_ENTITY_REGISTRY_UPDATED, _on_registry_updated, event_filter=_is_media_player
     )
 
+    async def _on_options_updated(_hass: HomeAssistant, _entry: MyMusicLibraryConfigEntry) -> None:
+        debouncer.async_schedule_call()
+
+    unsub_options = entry.add_update_listener(_on_options_updated)
+
     @callback
     def _unsubscribe() -> None:
         cancel_start()
         for unsub in unsub_players:
             unsub()
         unsub_registry()
+        unsub_options()
         debouncer.async_cancel()
         ir.async_delete_issue(hass, DOMAIN, ISSUE_MISSING_PLAYERS)
 
