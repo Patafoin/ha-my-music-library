@@ -178,6 +178,10 @@
           "name": "Ab Titel starten",
           "description": "URI des Titels, ab dem ein Album oder eine Playlist startet; die Titel davor werden ausgelassen."
         },
+        "shuffle": {
+          "name": "Zufallswiedergabe",
+          "description": "Zufallswiedergabe des Mediums, vor dem Laden festgelegt (auch der erste Titel ist zufällig). Funktioniert auch, wenn die Warteschlange ein Radio oder eine dynamische Playlist spielte, wo die Zufallsaktion abgelehnt wird."
+        },
         "profile": {
           "name": "Profil",
           "description": "Mit dem Music-Assistant-Konto dieses Profils abspielen (Untereintrags-ID). Nur für Benutzer, deren Profil den Benutzer wechseln darf."

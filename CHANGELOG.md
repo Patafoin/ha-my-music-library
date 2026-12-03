@@ -2,6 +2,11 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.21.1 — Shuffle in automations after a radio
+
+- **Fix** — `media_player.shuffle_set` (and `repeat_set`) failed with *does not support action* while the queue played a dynamic source (radio, dynamic playlist), and stopped the script or automation calling it: the players no longer offered both features during such playback (since 4.10.2). They are now always offered. Asking for the state the queue is already in does nothing; a real change is refused by Music Assistant with its own message. The card still greys both buttons out, from the new `queue_dynamic` attribute of the players.
+- **New** — field **`shuffle`** of `my_music_library.play_media` (and `extra: {shuffle: true}` of `media_player.play_media`): the media plays shuffled, first track included, even when it replaces a radio or a dynamic playlist — Music Assistant drops the shuffle a dynamic source imposed, so a `shuffle_set` before the play command was lost. See [`my_music_library.play_media`](README.md#my_music_libraryplay_media).
+
 ## 4.21.0 — Missing players alert option, availability dots
 
 - **New** — integration option **Report players gone from Music Assistant** (on by default): turn it off to stop the Repairs alert listing media players whose Music Assistant player no longer exists. Players Music Assistant removes itself are still deleted at once. See [Report players gone from Music Assistant](README.md#report-players-gone-from-music-assistant).

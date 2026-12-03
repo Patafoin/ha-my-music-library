@@ -178,6 +178,10 @@
           "name": "Commencer au titre",
           "description": "URI du titre à partir duquel lire l'album ou la playlist ; les titres précédents ne sont pas ajoutés."
         },
+        "shuffle": {
+          "name": "Aléatoire",
+          "description": "Lecture aléatoire ou non du média, réglée avant son chargement (le premier titre est aussi tiré au hasard). Fonctionne aussi quand la file jouait une radio ou une playlist dynamique, où l'action « aléatoire » est refusée."
+        },
         "profile": {
           "name": "Profil",
           "description": "Lire avec le compte Music Assistant de ce profil (identifiant de sous-entrée). Réservé aux utilisateurs dont le profil peut changer d'utilisateur."

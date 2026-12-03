@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.21.0";
+const CARD_VERSION = "4.21.1";
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
 const MARQUEE_DELAY_MS = 3000;
 const MARQUEE_END_PAUSE_MS = 1500;
@@ -3906,13 +3906,13 @@ class MyMusicLibraryCard extends HTMLElement {
             this._hass?.callService("media_player", "media_previous_track", {}, { entity_id: player });
             break;
           case "shuffle": {
-            if (!this._supports(this._hass?.states[player], FEATURE_SHUFFLE_SET)) break;
+            if (!this._queueControl(this._hass?.states[player], FEATURE_SHUFFLE_SET)) break;
             const shuffleOn = this._hass?.states[player]?.attributes?.shuffle;
             this._hass?.callService("media_player", "shuffle_set", { shuffle: !shuffleOn }, { entity_id: player });
             break;
           }
           case "repeat": {
-            if (!this._supports(this._hass?.states[player], FEATURE_REPEAT_SET)) break;
+            if (!this._queueControl(this._hass?.states[player], FEATURE_REPEAT_SET)) break;
             const cur = this._hass?.states[player]?.attributes?.repeat || "off";
             const next = cur === "off" ? "all" : cur === "all" ? "one" : "off";
             this._hass?.callService("media_player", "repeat_set", { repeat: next }, { entity_id: player });
@@ -4251,10 +4251,10 @@ class MyMusicLibraryCard extends HTMLElement {
     });
 
     // Shuffle / repeat — disabled when the player doesn't offer them right now
-    // (MA queue playing a dynamic source: radio, dynamic playlist)
+    // (`queue_dynamic`: the MA queue plays a dynamic source — radio, dynamic playlist)
     const shuffleBtn = card.querySelector("#btn-shuffle");
     if (shuffleBtn) {
-      const ok = this._supports(state, FEATURE_SHUFFLE_SET);
+      const ok = this._queueControl(state, FEATURE_SHUFFLE_SET);
       shuffleBtn.disabled = !ok;
       shuffleBtn.title = this._t(ok ? "btns.shuffle" : "btns.unavailable");
       shuffleBtn.classList.toggle("active", ok && !!attr.shuffle);
@@ -4263,7 +4263,7 @@ class MyMusicLibraryCard extends HTMLElement {
     // Repeat
     const repeatBtn = card.querySelector("#btn-repeat");
     if (repeatBtn) {
-      const ok = this._supports(state, FEATURE_REPEAT_SET);
+      const ok = this._queueControl(state, FEATURE_REPEAT_SET);
       const repeat = attr.repeat || "off";
       repeatBtn.disabled = !ok;
       repeatBtn.title = this._t(ok ? "btns.repeat" : "btns.unavailable");
@@ -4381,15 +4381,21 @@ class MyMusicLibraryCard extends HTMLElement {
     return typeof f !== "number" || (f & feature) !== 0;
   }
 
+  // Shuffle / repeat: declared by the player and not locked by a dynamic queue (radio, dynamic
+  // playlist), which the integration reports in `queue_dynamic` since 4.21.1
+  _queueControl(state, feature) {
+    return this._supports(state, feature) && !state?.attributes?.queue_dynamic;
+  }
+
   _toggleShuffle() {
     const state = this._getActiveState();
-    if (!state || !this._supports(state, FEATURE_SHUFFLE_SET)) return;
+    if (!state || !this._queueControl(state, FEATURE_SHUFFLE_SET)) return;
     this._callService("shuffle_set", { shuffle: !state.attributes.shuffle });
   }
 
   _cycleRepeat() {
     const state = this._getActiveState();
-    if (!state || !this._supports(state, FEATURE_REPEAT_SET)) return;
+    if (!state || !this._queueControl(state, FEATURE_REPEAT_SET)) return;
     const modes = ["off", "all", "one"];
     const cur = state.attributes.repeat || "off";
     const next = modes[(modes.indexOf(cur) + 1) % modes.length];

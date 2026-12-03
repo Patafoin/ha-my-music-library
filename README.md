@@ -2,7 +2,7 @@
 
 A full-featured Music Assistant player card for Home Assistant: now playing, live queue, search, library and artist pages, playlists, and an output panel to move or group the music between speakers — with its own `media_player` entities for your automations.
 
-![Version](https://img.shields.io/badge/version-4.21.0-blue)
+![Version](https://img.shields.io/badge/version-4.21.1-blue)
 ![HA](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-brightgreen)
 [![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-default-41BDF5)](https://hacs.xyz/)
 
@@ -783,7 +783,9 @@ tabs:
 
 ### Media players
 
-My Music Library creates one `media_player` entity per Music Assistant player (entity ID derived from the player name). They support play / pause / stop, previous / next, seek, volume (set, step, mute), shuffle, repeat (not while the queue plays a dynamic source: radio, dynamic playlist), turn on / off, `media_player.play_media`, `media_player.clear_playlist` (empties the queue), announcements (`tts.speak`, `announce: true`) and grouping (join / unjoin, when the player supports it). Each entity exposes a `mass_player_id` attribute (the Music Assistant player ID).
+My Music Library creates one `media_player` entity per Music Assistant player (entity ID derived from the player name). They support play / pause / stop, previous / next, seek, volume (set, step, mute), shuffle, repeat, turn on / off, `media_player.play_media`, `media_player.clear_playlist` (empties the queue), announcements (`tts.speak`, `announce: true`) and grouping (join / unjoin, when the player supports it). Each entity exposes a `mass_player_id` attribute (the Music Assistant player ID) and `queue_dynamic`: `true` while the queue plays a dynamic source (radio, dynamic playlist).
+
+**Shuffle and repeat on a dynamic queue** — Music Assistant imposes shuffle there and locks both settings. Asking for the state the queue is already in (`shuffle_set` with `shuffle: true`) does nothing and raises no error; a real change is refused with Music Assistant's message. When a script **replaces** a radio or a dynamic playlist with something to shuffle, a `shuffle_set` before `play_media` is lost (Music Assistant drops the shuffle the dynamic source imposed): pass `shuffle` in the play command instead, see below.
 
 ### Exposed tab
 
@@ -831,6 +833,7 @@ Plays a Music Assistant item on one of these players.
 | `enqueue` | no | `play` (default), `replace`, `next`, `replace_next` or `add` |
 | `radio_mode` | no | Keep playing similar tracks once the queue is finished |
 | `start_item` | no | With an album or a playlist: URI of the track to start from (e.g. `library://track/42`); the tracks before it are left out, the following ones play next |
+| `shuffle` | no | `true` / `false`: shuffle state the media plays in, set before it is loaded (the first track is random too). Works even when the queue was playing a radio or a dynamic playlist. Also accepted by `media_player.play_media` as `extra: {shuffle: true}` |
 | `profile` | no | Play with that profile's Music Assistant account (profile id). Only one of the profiles the calling user [may use](#one-home-assistant-user-several-profiles-shared-tablets); used by the card |
 
 ```yaml
@@ -839,6 +842,18 @@ target:
   entity_id: media_player.living_room
 data:
   media_id: https://stream.radiofrance.fr/fipreggae/fipreggae_hifi.m3u8
+```
+
+A wake-up playlist, shuffled, whatever the player was playing before:
+
+```yaml
+action: my_music_library.play_media
+target:
+  entity_id: media_player.bedroom
+data:
+  media_id: library://playlist/28
+  enqueue: replace
+  shuffle: true
 ```
 
 Replaces `music_assistant.play_media` from the official integration (no `media_type` field: Music Assistant resolves the type itself).

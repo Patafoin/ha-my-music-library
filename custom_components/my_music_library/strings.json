@@ -178,6 +178,10 @@
           "name": "Start from track",
           "description": "URI of the track an album or playlist starts from; the tracks before it are left out."
         },
+        "shuffle": {
+          "name": "Shuffle",
+          "description": "Shuffle state the media plays in, set before it is loaded (the first track is random too). Also works when the queue was playing a radio or a dynamic playlist, where the shuffle action is refused."
+        },
         "profile": {
           "name": "Profile",
           "description": "Play with this profile's Music Assistant account (subentry id). Only for callers whose profile may switch users."

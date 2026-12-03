@@ -51,7 +51,9 @@ from .const import (
     ATTR_MASS_PLAYER_ID,
     ATTR_MEDIA_ID,
     ATTR_PROFILE,
+    ATTR_QUEUE_DYNAMIC,
     ATTR_RADIO_MODE,
+    ATTR_SHUFFLE,
     ATTR_START_ITEM,
     ATTR_TARGETS,
     DOMAIN,
@@ -153,6 +155,7 @@ async def async_setup_entry(
             vol.Optional(ATTR_RADIO_MODE): bool,
             vol.Optional(ATTR_PROFILE): str,
             vol.Optional(ATTR_START_ITEM): str,
+            vol.Optional(ATTR_SHUFFLE): bool,
         },
         "_async_handle_play_media",
     )
@@ -183,6 +186,7 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
         self._prev_item_id: str | None = None
         self._item_changed_at: float = 0
         self._cancel_bounce_check: Callable[[], None] | None = None
+        self._queue_dynamic = False
 
     async def async_added_to_hass(self) -> None:
         """Register callbacks."""
@@ -210,8 +214,9 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
 
     @property
     def extra_state_attributes(self) -> Mapping[str, Any]:
-        """Expose the MA player_id so the card can recognize our entities."""
-        return {ATTR_MASS_PLAYER_ID: self.player_id}
+        """Expose the MA player_id (the card recognizes our entities by it) and whether the
+        active queue is dynamic (the card greys shuffle / repeat out then)."""
+        return {ATTR_MASS_PLAYER_ID: self.player_id, ATTR_QUEUE_DYNAMIC: self._queue_dynamic}
 
     async def async_on_update(self) -> None:
         """Handle player updates."""
@@ -244,26 +249,23 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
             player.volume_level / 100 if player.volume_level is not None else None
         )
         self._attr_is_volume_muted = player.volume_muted
-        self._update_supported_features(active_queue)
+        self._update_queue_dynamic(active_queue)
         cur_item = active_queue.current_item if active_queue else None
         if self._is_bounce_back(cur_item.queue_item_id if cur_item else None):
             return
         self._update_media_attributes(player, active_queue)
         self._update_media_image_url(player, active_queue)
 
-    def _update_supported_features(self, queue: PlayerQueue | None) -> None:
-        """Drop shuffle/repeat while the queue plays a dynamic source (radio, dynamic playlist).
+    def _update_queue_dynamic(self, queue: PlayerQueue | None) -> None:
+        """Track whether the active queue plays a dynamic source (radio, dynamic playlist).
 
-        Music Assistant (2.10.8+) refuses both on a dynamic queue ("Invalid or unsupported
-        command"); without the features, HA rejects the call and the card greys the buttons out.
+        Music Assistant locks shuffle and repeat on such a queue. SHUFFLE_SET / REPEAT_SET stay
+        declared all the same (4.21.1): dropping them made HA refuse `shuffle_set` before it
+        reached MA, which broke automations that ask for the state the queue is already in
+        (see async_set_shuffle). The card greys the buttons out from `queue_dynamic` instead.
         `is_dynamic` is missing from older models (client 1.3.3): never dynamic there.
         """
-        features = self._attr_supported_features
-        if queue is not None and getattr(queue, "is_dynamic", False):
-            features &= ~(MediaPlayerEntityFeature.SHUFFLE_SET | MediaPlayerEntityFeature.REPEAT_SET)
-        else:
-            features |= MediaPlayerEntityFeature.SHUFFLE_SET | MediaPlayerEntityFeature.REPEAT_SET
-        self._attr_supported_features = features
+        self._queue_dynamic = bool(queue is not None and getattr(queue, "is_dynamic", False))
 
     def _is_bounce_back(self, item_id: str | None) -> bool:
         """Tell whether the queue just went back to the track it left (see BOUNCE_WINDOW)."""
@@ -442,17 +444,27 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
 
     @catch_musicassistant_error
     async def async_set_shuffle(self, shuffle: bool) -> None:
-        """Set shuffle state on the active queue."""
-        if not self.active_queue:
+        """Set shuffle state on the active queue.
+
+        On a dynamic queue (shuffle imposed by MA), asking for the current state is a no-op:
+        older MA servers refuse any shuffle command there, recent ones accept the same state.
+        A real change is sent and MA's refusal reported.
+        """
+        if not (queue := self.active_queue):
             return
-        await self.mass.player_queues.shuffle(self.active_queue.queue_id, shuffle)
+        if getattr(queue, "is_dynamic", False) and queue.shuffle_enabled == shuffle:
+            return
+        await self.mass.player_queues.shuffle(queue.queue_id, shuffle)
 
     @catch_musicassistant_error
     async def async_set_repeat(self, repeat: RepeatMode) -> None:
-        """Set repeat state on the active queue."""
-        if not self.active_queue:
+        """Set repeat state on the active queue (same no-op rule as async_set_shuffle)."""
+        if not (queue := self.active_queue):
             return
-        await self.mass.player_queues.repeat(self.active_queue.queue_id, MassRepeatMode(repeat))
+        mass_repeat = MassRepeatMode(repeat)
+        if getattr(queue, "is_dynamic", False) and queue.repeat_mode == mass_repeat:
+            return
+        await self.mass.player_queues.repeat(queue.queue_id, mass_repeat)
 
     @catch_musicassistant_error
     async def async_clear_playlist(self) -> None:
@@ -486,7 +498,13 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
                 announce_volume=extra.get("announce_volume"),
             )
             return
-        await self._async_handle_play_media(media_id=media_id, enqueue=enqueue)
+        extra = kwargs.get(ATTR_MEDIA_EXTRA) or {}
+        shuffle = extra.get(ATTR_SHUFFLE)
+        await self._async_handle_play_media(
+            media_id=media_id,
+            enqueue=enqueue,
+            shuffle=None if shuffle is None else bool(shuffle),
+        )
 
     async def _async_play_announcement(
         self,
@@ -531,6 +549,7 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
         radio_mode: bool | None = None,
         profile: str | None = None,
         start_item: str | None = None,
+        shuffle: bool | None = None,
     ) -> None:
         """Resolve `media_id` to a URI and send it to the player's queue.
 
@@ -539,6 +558,9 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
         `profile`: play with that profile's account (one of the profiles the caller may use).
         `start_item`: URI of the track an album or playlist starts from (the tracks before it
         are left out of the queue, the following ones keep playing).
+        `shuffle`: shuffle state the queue plays the media in, settled by MA before the items are
+        loaded (so the first track is random too). Needed to shuffle what replaces a dynamic
+        queue: MA drops the shuffle a dynamic source imposed, and refuses `shuffle_set` before.
         """
         mass = self._caller_mass(profile)
         if "://" in media_id:
@@ -549,13 +571,49 @@ class MusicAssistantPlayer(MusicAssistantBaseEntity, MediaPlayerEntity):
             raise HomeAssistantError(f"Could not resolve {media_id!r} to a playable media item")
 
         queue_id = queue.queue_id if (queue := self.active_queue) else self.player_id
+        option = self._convert_enqueue(enqueue)
+        if shuffle is not None and not radio_mode:
+            await self._async_play_media_shuffled(mass, queue_id, uri, option, start_item, shuffle)
+            return
         await mass.player_queues.play_media(
             queue_id,
             media=[uri],
-            option=self._convert_enqueue(enqueue),
+            option=option,
             radio_mode=bool(radio_mode),
             start_item=start_item or None,
         )
+
+    async def _async_play_media_shuffled(
+        self,
+        mass: MusicAssistantClient,
+        queue_id: str,
+        uri: str,
+        option: QueueOption | None,
+        start_item: str | None,
+        shuffle: bool,
+    ) -> None:
+        """`player_queues/play_media` with MA's `shuffle` argument.
+
+        The client (1.5.1) doesn't expose it, so the command is sent as is. A server that
+        doesn't know the argument refuses it ("Invalid parameter"): then play, and set
+        shuffle afterwards (best effort, the first track is not shuffled).
+        """
+        try:
+            await mass.send_command(
+                "player_queues/play_media",
+                queue_id=queue_id,
+                media=[uri],
+                option=option,
+                start_item=start_item or None,
+                shuffle=shuffle,
+            )
+        except MusicAssistantError as err:
+            if "shuffle" not in str(err):
+                raise
+            await mass.player_queues.play_media(
+                queue_id, media=[uri], option=option, start_item=start_item or None
+            )
+            await mass.player_queues.shuffle(queue_id, shuffle)
 
     async def _async_handle_transfer_queue(self, targets: list[str]) -> None:
         """Move what this player plays to `targets` (see outputs.async_transfer)."""

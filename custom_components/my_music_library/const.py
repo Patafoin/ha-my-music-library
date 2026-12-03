@@ -59,9 +59,13 @@ ATTR_ENQUEUE = "enqueue"
 ATTR_RADIO_MODE = "radio_mode"
 ATTR_PROFILE = "profile"
 ATTR_START_ITEM = "start_item"
+ATTR_SHUFFLE = "shuffle"
 SERVICE_TRANSFER_QUEUE = "transfer_queue"
 ATTR_TARGETS = "targets"
 
 # Extra state attribute the card's _getMaPlayers() uses to recognize our
 # media_player entities in hass.states (same attribute name mass used to expose).
 ATTR_MASS_PLAYER_ID = "mass_player_id"
+# True while the active queue plays a dynamic source (radio, dynamic playlist): Music Assistant
+# locks shuffle and repeat there, so the card greys both buttons out (4.21.1).
+ATTR_QUEUE_DYNAMIC = "queue_dynamic"
