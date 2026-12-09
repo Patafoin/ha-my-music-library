@@ -2,6 +2,9 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.21.3
+- **Fix** — the playlist tab and the album tracks panel only showed the first 200 tracks of a larger playlist or album (issue #27). Music Assistant already returns the whole list before the card asks for it: the artificial 200 cap is gone, so a full playlist or album is now shown.
+
 ## 4.21.2
 - Widened the allowed range of `music-assistant-client` to below `1.11` (was below `1.9`): tested against `1.10.0` with no regression. No behavior change.
 

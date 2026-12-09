@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.21.2";
+const CARD_VERSION = "4.21.3";
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
 const MARQUEE_DELAY_MS = 3000;
 const MARQUEE_END_PAUSE_MS = 1500;
@@ -6410,7 +6410,7 @@ class MyMusicLibraryCard extends HTMLElement {
 
     let tracks = null;
     try {
-      const r = await this._callIntegration("GET", `subitems?action=album_tracks&uri=${encodeURIComponent(album.id)}&limit=200`);
+      const r = await this._callIntegration("GET", `subitems?action=album_tracks&uri=${encodeURIComponent(album.id)}`);
       tracks = r?.items || [];
     } catch (err) {
       this._debugLog("album tracks load failed:", err);
@@ -7173,7 +7173,7 @@ class MyMusicLibraryCard extends HTMLElement {
 
     try {
       const data = await this._callIntegration("GET",
-        `subitems?action=playlist_tracks&uri=${encodeURIComponent(tabDef.playlist_uri)}&limit=200`);
+        `subitems?action=playlist_tracks&uri=${encodeURIComponent(tabDef.playlist_uri)}`);
       const items = data?.items || [];
       this._plTracks = this._plTracks || {};
       this._plTracks[tabDef.id] = items;

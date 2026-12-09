@@ -665,7 +665,12 @@ async def _get_subitems(
         # The artist page's favorites: only albums in this user's own library (profiles).
         ma_user = profiles.get_ma_user(hass)
         safe_items = [i for i in safe_items if profiles.in_users_library(i, ma_user)]
-    return [_normalize_library_item(i) for i in safe_items[:limit]]
+        return [_normalize_library_item(i) for i in safe_items[:limit]]
+    # album_tracks / playlist_tracks: fn() above already fetched the whole list from
+    # Music Assistant, and it's naturally bounded by the user's own collection (unlike
+    # artist_albums_all's external catalog) — slicing it further only hides the rest
+    # of a large playlist or album from the card (issue #27) without saving any work.
+    return [_normalize_library_item(i) for i in safe_items]
 
 
 async def _get_artist_all_albums(
