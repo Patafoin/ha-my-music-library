@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.21.1";
+const CARD_VERSION = "4.21.2";
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
 const MARQUEE_DELAY_MS = 3000;
 const MARQUEE_END_PAUSE_MS = 1500;
