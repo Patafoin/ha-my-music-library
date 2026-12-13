@@ -2,6 +2,16 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.22.0 — Whole library, wide player, longer lists
+
+- **New** — library tab option **`favorites_only`** (toggle *Favorites only* in the visual editor): set it to `false` and the tab lists **your whole Music Assistant library**, loaded as you scroll, instead of your favorites only. Favorites stay the default. See [Library sections](README.md#library-sections).
+- **New** — on a wide card (a computer, a full-width dashboard, from 800 px), the player tab shows a **large cover on the left**, and on the right the queue with the track and controls under it. The output panel opens over the right column, so the cover stays in view. Phones and narrow cards keep the layout they had. It follows the card's own width, not the screen's.
+- **Fix** — search: only the first 15 albums, artists, playlists or radios of a long result list could be seen. The next ones now load as you scroll the row sideways.
+- **Fix** — Browse (tab and library mode): a folder stopped at 500 items, so a big library's *Artists* folder ended around the letter E. A folder now shows up to 10,000 items.
+- **Fix** — player tab: in a card too short for all the controls (no `height`, or a small dashboard cell), the output row at the bottom was cut off. The cover now shrinks first (and disappears on a narrow card), then the player scrolls. A card without `height` also fills its 400 px again in a container that sets no height, instead of showing an empty player.
+- **Security** — the two image endpoints of the card (`/my_music_library/thumb` and `/my_music_library/image_proxy`) answered requests from anyone who could reach Home Assistant, without logging in (issue #28). They now require a key that only signed-in users receive. They also only return images, up to 15 MB, and those images can no longer run anything when opened on their own. **Update recommended**, especially if your Home Assistant is reachable from the internet. Nothing to change on your side; a card left open since before the update shows its covers again after a page refresh.
+- Home Assistant 2026.12.2 warned at startup that the players' device info was set the old way, which Home Assistant 2027.12 will refuse. Fixed, no behavior change.
+
 ## 4.21.3
 - **Fix** — the playlist tab and the album tracks panel only showed the first 200 tracks of a larger playlist or album (issue #27). Music Assistant already returns the whole list before the card asks for it: the artificial 200 cap is gone, so a full playlist or album is now shown.
 

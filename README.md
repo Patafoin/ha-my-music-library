@@ -2,7 +2,7 @@
 
 A full-featured Music Assistant player card for Home Assistant: now playing, live queue, search, library and artist pages, playlists, and an output panel to move or group the music between speakers — with its own `media_player` entities for your automations.
 
-![Version](https://img.shields.io/badge/version-4.21.3-blue)
+![Version](https://img.shields.io/badge/version-4.22.0-blue)
 ![HA](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-brightgreen)
 [![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-default-41BDF5)](https://hacs.xyz/)
 
@@ -91,11 +91,11 @@ Details: [Changelog](https://github.com/Patafoin/ha-my-music-library/blob/main/C
 
 <img src="https://raw.githubusercontent.com/Patafoin/ha-my-music-library/main/images/mobile.png" alt="Phone layout" width="280" align="right">
 
-- **Now Playing** — album art, track title, artist, progress bar, volume control; a title or artist too long for the player scrolls sideways after 3 seconds, so it can be read in full
+- **Now Playing** — album art (on the left of a wide card, with the queue and then the track and controls on the right; above the track and controls on a narrow one), track title, artist, progress bar, volume control; a title or artist too long for the player scrolls sideways after 3 seconds, so it can be read in full
 - **Playback controls** — play/pause, previous, next, shuffle, repeat (off / all / one) — shuffle and repeat are greyed out while Music Assistant plays a dynamic source (radio, dynamic playlist), which it doesn't allow
 - **Queue** — live queue display alongside the player, updated as soon as Music Assistant changes it (pushed, no polling), persisted server-side per player across page reloads and devices
 - **Search** — full-text search across artists, albums, playlists, radios and tracks via Music Assistant (each radio shows where it comes from: your library, RadioBrowser, TuneIn…); also searches local library (filenames) for more complete results
-- **Library** — your Music Assistant favorites (artists, albums, playlists, tracks, radios…) with a source filter (All / Local / Streaming); **Browse mode** to navigate the filesystem directory tree and play folders
+- **Library** — your Music Assistant favorites (artists, albums, playlists, tracks, radios…), or your whole library with `favorites_only: false`, with a source filter (All / Local / Streaming); **Browse mode** to navigate the filesystem directory tree and play folders
 - **Discovery tab** — Music Assistant's recommendation folders (recently played, recently added, suggestions…), one section per folder
 - **Browse tab** — every music source's own folders, as in Music Assistant: TuneIn categories, RadioBrowser lists, Deezer "Made For You"… without adding anything to your library first. Albums open their tracks, artists their page; a tab can be locked to one source
 - **One source per tab** — `provider` on a library, discovery or browse tab keeps it to one Music Assistant source (a "Deezer" library tab, a "Radios" browse tab…)
@@ -364,7 +364,7 @@ tabs:
 | `player` | Now playing, controls, queue (`show_queue: false` removes the queue and its button) |
 | `queue` | The queue alone ("Up next"), full size, on every screen width |
 | `search` | Full-text search |
-| `library` | Your Music Assistant favorites, with a source filter (All / Local / Streaming) and Browse mode (options `sections`, `layout`, `provider`) |
+| `library` | Your Music Assistant favorites — or the whole library —, with a source filter (All / Local / Streaming) and Browse mode (options `sections`, `layout`, `provider`, `favorites_only`) |
 | `discovery` | Music Assistant recommendation folders, one section per folder (option `provider`) |
 | `browse` | Every music source's own folders, as in Music Assistant (options `provider`, `path`, `show_path`, `view`) |
 | `playlist` | All tracks of one playlist, with a built-in mini player bar |
@@ -435,7 +435,15 @@ tabs:
 
 #### Library sections
 
-When `type: library`, the optional `sections` array controls which media types appear and in what order. The library always shows your **favorites** (what you saved in Music Assistant); use Search or Browse mode for the full catalog.
+When `type: library`, the optional `sections` array controls which media types appear and in what order. The library shows your **favorites** (what you saved in Music Assistant); with `favorites_only: false` (toggle *Favorites only* in the visual editor) it shows **your whole Music Assistant library**, loaded as you scroll. Use Search or Browse mode for the catalog of a source beyond your library.
+
+```yaml
+tabs:
+  - type: library
+    favorites_only: false     # the whole library, not only favorites
+    layout: grid
+    sections: [artists]
+```
 
 Valid values: `artists`, `albums`, `playlists`, `tracks`, `radios`, `recently_played`, `recently_added`, `recommended`, `flows`.
 
@@ -487,7 +495,7 @@ tabs:
 - `show_path: false` hides the path bar; `view: list` or `view: grid` forces the display and removes the list / grid button; with both, the tab shows its content only;
 - paths of sources such as Deezer or TuneIn contain the source's instance id (`deezer--6ZsVPa2v://…`): if the source is removed and added again in Music Assistant, the id changes and the tab shows "Nothing at …" until its path is copied again. A path also belongs to the account of the profile the card runs as.
 
-Music Assistant only lists the sources that can be browsed; a folder shows up to 500 items.
+Music Assistant only lists the sources that can be browsed; a folder shows up to 10,000 items.
 
 #### One source per tab (`provider`)
 
@@ -556,7 +564,7 @@ nav_buttons_right:
 | `default_tab` | `string` | `player` | Tab shown on load: a [tab id](#tab-id), or a tab type (the first tab of that type). On an [exposed card](#exposed-tab--drive-the-card-from-outside), the entity's tab wins. |
 | `card_id` | `string` | — | Name of the card for its [exposed tab](#exposed-tab--drive-the-card-from-outside): lowercase letters, digits and `_`, 32 characters at most. |
 | `expose_tab` | `boolean` | `false` | With `card_id`: the tab shown lives in the entity `select.mml_<card_id>_tab`. |
-| `height` | `number` or `string` | auto | Fixed card height (e.g. `600`, `"600px"`, `"80vh"`). Omit to fill the container. |
+| `height` | `number` or `string` | auto | Fixed card height (e.g. `600`, `"600px"`, `"80vh"`). Omit to fill the container (400 px at least). When the player is too short for everything, the cover shrinks first, then the player scrolls: the output row is never cut off. |
 | `entity` | `string` | — | Pre-select a media_player entity. User's runtime choice is saved in localStorage. With `show_device_select: false`, this output is fixed: it wins over the device's saved or pinned output. |
 | `profile` | `string` | — | Name (or id) of the [profile](#one-home-assistant-user-several-profiles-shared-tablets) this card runs as, among those its Home Assistant user may use. Empty: the user's default profile. |
 | `show_device_select` | `boolean` | `true` | Show the output row at the bottom of the player tab (and in the playlist tab's mini player). Set to `false` to hide it. Hidden anyway when only one player is available (nothing to choose); shown with "No player found" when there is none. |
@@ -898,7 +906,7 @@ If something isn't working as expected:
 | Re-authentication prompt after updating from 3.x | Expected: 4.x needs a Music Assistant API token — see [Upgrading from 3.x](#upgrading-from-3x) |
 | Players have `_2` / `_3` suffixes | The official Music Assistant integration still owns the original IDs — use the fix in Settings > Repairs (see [Upgrading from 3.x](#upgrading-from-3x)) |
 | An automation using `music_assistant.play_media` fails | That action only works on the official integration's entities: use `my_music_library.play_media` |
-| Library is empty | The library only shows favorites: favorite some items in Music Assistant, or use Search / Browse mode; also try the source filter (All / Local / Streaming) |
+| Library is empty | The library only shows favorites by default: favorite some items in Music Assistant, set `favorites_only: false` on the library tab, or use Search / Browse mode; also try the source filter (All / Local / Streaming) |
 | No players found | Make sure at least one My Music Library media player entity is enabled and not `unavailable` |
 | Old copies of a player (`_2`, `_3`, unavailable) after a device came back | Music Assistant saw it under a new identifier (for Squeezelite: its MAC address — set a fixed one in the player's settings). Delete the old ones from Settings > Repairs (if the option *Report players gone from Music Assistant* is on), or from their device page |
 | Players missing from picker | Check that they're not in the hidden players list (integration options), and — with [profiles](#profiles--one-music-assistant-account-per-user) — that they're ticked in the user's profile (**Allowed outputs**), or, with none ticked, allowed by the player filter of their Music Assistant account |

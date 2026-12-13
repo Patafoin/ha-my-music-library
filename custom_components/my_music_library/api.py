@@ -5,8 +5,10 @@ import asyncio
 import dataclasses
 import enum
 import hashlib
+import hmac
 import logging
 import re
+import secrets
 from http import HTTPStatus
 from types import SimpleNamespace
 from typing import Any
@@ -20,12 +22,74 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
 
 from . import outputs, profiles
 from .const import CONF_MA_URL, DOMAIN
 from .entity import UNIQUE_ID_PREFIX
 
 _LOGGER = logging.getLogger(__name__)
+
+# Most items one browse folder returns. MA sends a folder whole; 500 cut big
+# libraries (artists A–E only, forum t/1028632 #20).
+BROWSE_MAX_ITEMS = 10000
+
+
+# ── Image key ────────────────────────────────────────────────────────────────
+# The two image views (thumb, image_proxy) are loaded by <img> tags, which
+# cannot send the Bearer token: they stay requires_auth = False, but answer only
+# with this key, given to authenticated users (thumbnail URLs of our API
+# answers, WS config `image_key`). Without it they fetched any URL for anyone
+# (SSRF, and SVG served from Home Assistant's origin). Persisted, so that
+# thumbnail URLs a card already holds survive a restart of Home Assistant.
+
+IMAGE_KEY_PARAM = "k"
+IMAGE_MAX_BYTES = 15 * 1024 * 1024
+_IMAGE_KEY_STORE_KEY = f"{DOMAIN}_image_key"
+_IMAGE_KEY_STORE_VERSION = 1
+# A proxied image is shown in <img> only: opened on its own, nothing in it runs.
+_IMAGE_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+}
+
+_image_key: str | None = None
+
+
+async def async_load_image_key(hass: HomeAssistant) -> str:
+    """Load (or create once) the image key, and use it for the thumbnail URLs."""
+    global _image_key
+    store: Store[dict[str, str]] = Store(hass, _IMAGE_KEY_STORE_VERSION, _IMAGE_KEY_STORE_KEY, private=True)
+    data = await store.async_load() or {}
+    key = data.get("key")
+    if not isinstance(key, str) or len(key) < 32:
+        key = secrets.token_urlsafe(32)
+        await store.async_save({"key": key})
+    _image_key = key
+    return key
+
+
+def image_key() -> str | None:
+    """The image key (None before setup)."""
+    return _image_key
+
+
+def _image_key_ok(request: web.Request) -> bool:
+    """True when the request carries the image key."""
+    given = request.query.get(IMAGE_KEY_PARAM, "")
+    return bool(_image_key) and hmac.compare_digest(given.encode(), _image_key.encode())
+
+
+async def _read_image(resp: aiohttp.ClientResponse) -> bytes | None:
+    """Body of an image response; None when it is not an image or too big."""
+    if not (resp.content_type or "").startswith("image/"):
+        return None
+    body = bytearray()
+    async for chunk in resp.content.iter_chunked(65536):
+        body += chunk
+        if len(body) > IMAGE_MAX_BYTES:
+            return None
+    return bytes(body)
 
 
 # ── Serialization ────────────────────────────────────────────────────────────
@@ -99,6 +163,8 @@ def _make_thumb_url(raw_path: str, provider: str = "", proxy_id: str = "") -> st
         url += f"&provider={quote(provider, safe='')}"
     if proxy_id:
         url += f"&id={quote(proxy_id, safe='')}"
+    if _image_key:
+        url += f"&{IMAGE_KEY_PARAM}={_image_key}"
     return url
 
 
@@ -302,15 +368,28 @@ _LIBRARY_METHODS: dict[str, str] = {
 }
 
 
+def parse_favorite_filter(value: str) -> bool | None:
+    """Query value → MA's ``favorite`` filter.
+
+    MA reads ``favorite=False`` as "non-favorites only", not "everything": the
+    whole library is ``None``, asked for with ``all`` (library tab option
+    ``favorites_only: false``). Anything else but ``false`` = favorites only.
+    """
+    value = value.strip().lower()
+    if value == "all":
+        return None
+    return value != "false"
+
+
 async def _get_library_via_ma_client(
     hass: HomeAssistant,
     media_type: str,
     limit: int,
-    favorite: bool,
+    favorite: bool | None,
     offset: int = 0,
     provider_instance: str | None = None,
 ) -> list | None:
-    """Fetch library items via the native MA client."""
+    """Fetch library items via the native MA client (favorite None = the whole library)."""
     mass = _get_mass_client(hass)
     if mass is None:
         return None
@@ -941,7 +1020,7 @@ class MusicAssistantSearchView(HomeAssistantView):
 class MusicAssistantLibraryView(HomeAssistantView):
     """Return library items from Music Assistant.
 
-    GET /my_music_library/library?type=artists|albums|tracks|playlists&limit=25&favorite=true
+    GET /my_music_library/library?type=artists|albums|tracks|playlists&limit=25&favorite=true|false|all
     """
 
     url = "/my_music_library/library"
@@ -958,7 +1037,7 @@ class MusicAssistantLibraryView(HomeAssistantView):
             return self.json_message("Invalid 'type' parameter.", HTTPStatus.BAD_REQUEST)
 
         limit = min(int(request.query.get("limit", 25)), 100)
-        favorite = request.query.get("favorite", "true").lower() != "false"
+        favorite = parse_favorite_filter(request.query.get("favorite", "true"))
         offset = max(0, int(request.query.get("offset", 0)))
         provider_instance = request.query.get("provider", "").strip() or None
 
@@ -991,7 +1070,7 @@ class MusicAssistantBrowseView(HomeAssistantView):
         """Handle browse request."""
         hass: HomeAssistant = request.app["hass"]
         uri = request.query.get("uri", "").strip() or None
-        limit = min(int(request.query.get("limit", 200)), 500)
+        limit = min(int(request.query.get("limit", 200)), BROWSE_MAX_ITEMS)
 
         _LOGGER.debug("Browse request: uri=%r limit=%d", uri, limit)
         items = await _browse_via_ma_client(hass, uri, limit)
@@ -1353,19 +1432,22 @@ class PlayerQueueJumpView(HomeAssistantView):
 class ImageProxyView(HomeAssistantView):
     """Proxy an image URL through HA to avoid mixed-content / CORS issues.
 
-    GET /my_music_library/image_proxy?url=<encoded_url>
-        → binary image response
+    GET /my_music_library/image_proxy?url=<encoded_url>&k=<image key>
+        → binary image response (403 without the image key, 502 when the
+        target is not an image or is bigger than IMAGE_MAX_BYTES)
     """
 
     url = "/my_music_library/image_proxy"
     name = "my_music_library:image_proxy"
-    requires_auth = False
+    requires_auth = False  # <img> tags: the image key stands in for the token
 
     async def get(self, request: web.Request) -> web.Response:
         """Fetch an image URL server-side and return it."""
+        if not _image_key_ok(request):
+            return web.Response(status=HTTPStatus.FORBIDDEN)
         hass: HomeAssistant = request.app["hass"]
         image_url = request.query.get("url", "").strip()
-        if not image_url or not image_url.startswith("http"):
+        if not image_url or not image_url.startswith(("http://", "https://")):
             return web.Response(status=HTTPStatus.BAD_REQUEST)
 
         session = async_get_clientsession(hass)
@@ -1376,11 +1458,13 @@ class ImageProxyView(HomeAssistantView):
             ) as resp:
                 if resp.status != 200:
                     return web.Response(status=resp.status)
-                body = await resp.read()
+                body = await _read_image(resp)
+                if body is None:
+                    return web.Response(status=HTTPStatus.BAD_GATEWAY)
                 return web.Response(
                     body=body,
-                    content_type=resp.content_type or "image/jpeg",
-                    headers={"Cache-Control": "public, max-age=300"},
+                    content_type=resp.content_type,
+                    headers={"Cache-Control": "private, max-age=300", **_IMAGE_HEADERS},
                 )
         except Exception:  # noqa: BLE001
             return web.Response(status=HTTPStatus.BAD_GATEWAY)
@@ -1436,7 +1520,7 @@ def _imageproxy_urls(ma_url: str, path: str, provider: str, image_id: str = "") 
 class MAThumbnailView(HomeAssistantView):
     """Proxy thumbnail requests through the MA server.
 
-    GET /my_music_library/thumb?path=<raw_image_path>[&provider=<instance_id>][&id=<proxy_id>]
+    GET /my_music_library/thumb?path=<raw_image_path>[&provider=<instance_id>][&id=<proxy_id>]&k=<image key>
 
     Resolves image paths server-side via the Music Assistant server,
     handling provider-specific auth (Plex tokens, etc.) and internal
@@ -1449,10 +1533,12 @@ class MAThumbnailView(HomeAssistantView):
 
     url = "/my_music_library/thumb"
     name = "my_music_library:thumb"
-    requires_auth = False
+    requires_auth = False  # <img> tags: the image key stands in for the token
 
     async def get(self, request: web.Request) -> web.Response:
         """Resolve an image path via MA and return the image bytes."""
+        if not _image_key_ok(request):
+            return web.Response(status=HTTPStatus.FORBIDDEN)
         hass: HomeAssistant = request.app["hass"]
         raw_path = request.query.get("path", "").strip()
         if not raw_path:
@@ -1464,7 +1550,7 @@ class MAThumbnailView(HomeAssistantView):
         session = async_get_clientsession(hass)
 
         urls_to_try: list[str] = []
-        if raw_path.startswith("http"):
+        if raw_path.startswith(("http://", "https://")):
             urls_to_try.append(_wikimedia_thumb_url(raw_path) or raw_path)
         if ma_url and provider:
             urls_to_try += _imageproxy_urls(ma_url, raw_path, provider, image_id)
@@ -1483,14 +1569,12 @@ class MAThumbnailView(HomeAssistantView):
                 ) as resp:
                     if resp.status != 200:
                         continue
-                    ct = resp.content_type or "image/jpeg"
-                    if not ct.startswith("image"):
+                    if (body := await _read_image(resp)) is None:
                         continue
-                    body = await resp.read()
                     return web.Response(
                         body=body,
-                        content_type=ct,
-                        headers={"Cache-Control": "public, max-age=3600"},
+                        content_type=resp.content_type,
+                        headers={"Cache-Control": "private, max-age=3600", **_IMAGE_HEADERS},
                     )
             except Exception:  # noqa: BLE001
                 continue

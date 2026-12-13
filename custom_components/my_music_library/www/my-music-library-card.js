@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.21.3";
+const CARD_VERSION = "4.22.0";
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
 const MARQUEE_DELAY_MS = 3000;
 const MARQUEE_END_PAUSE_MS = 1500;
@@ -249,6 +249,7 @@ const TRANSLATIONS = {
       tab_icon_hint: "e.g. mdi:play-circle",
       tab_show_in_nav: "Show in nav bar",
       player_show_queue: "Show the queue",
+      library_favorites_only: "Favorites only (off: the whole library)",
       advanced_config: "Advanced (YAML)",
       advanced_config_hint: "Extra properties not covered above, e.g. tap_action data/target",
       sections_title: "Library sections",
@@ -504,6 +505,7 @@ const TRANSLATIONS = {
       tab_icon_hint: "ex. mdi:play-circle",
       tab_show_in_nav: "Afficher dans la barre de nav",
       player_show_queue: "Afficher la file d'attente",
+      library_favorites_only: "Favoris seulement (désactivé : toute la bibliothèque)",
       advanced_config: "Avancé (YAML)",
       advanced_config_hint: "Propriétés supplémentaires non couvertes ci-dessus, ex. data/target de tap_action",
       sections_title: "Sections de la bibliothèque",
@@ -759,6 +761,7 @@ const TRANSLATIONS = {
       tab_icon_hint: "z.B. mdi:play-circle",
       tab_show_in_nav: "In Navigationsleiste anzeigen",
       player_show_queue: "Warteschlange anzeigen",
+      library_favorites_only: "Nur Favoriten (aus: die ganze Bibliothek)",
       advanced_config: "Erweitert (YAML)",
       advanced_config_hint: "Zusätzliche Eigenschaften, die oben nicht abgedeckt sind, z.B. tap_action data/target",
       sections_title: "Bibliotheksbereiche",
@@ -931,7 +934,10 @@ function _yamlLoad(text) {
 /* ─── CSS ─────────────────────────────────────────────────── */
 const STYLES = `
   :host {
-    display: block;
+    /* flex: .card-root fills the host even when the container sets no height
+       (auto height: height:100% would resolve to the content, collapsing the player). */
+    display: flex;
+    flex-direction: column;
     height: 100%;
     min-height: var(--mml-height, 400px);
     font-family: var(--paper-font-body1_-_font-family, sans-serif);
@@ -952,6 +958,8 @@ const STYLES = `
     background: var(--bg);
     border-radius: 0 0 var(--radius) var(--radius);
     height: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -1137,11 +1145,26 @@ const STYLES = `
     flex-direction: column;
     overflow: hidden;
   }
+  /* The wide layout below follows the player tab's own width, not the screen's. */
+  .tab-panel.player-tab { container: mml-ptab / inline-size; }
+  /* Art + controls. Too short for the controls: the art shrinks to nothing first,
+     then this scrolls — the output row is never cut off (forum t/1028632 #22). */
+  .player-main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    overflow-y: auto;
+    /* Size from the panel, never from the content: lets the wide layout size the
+       cover in cqw / cqh. */
+    container: mml-main / size;
+  }
 
   /* Art section — fills all available space above controls */
   .player-art-section {
     flex: 1;
-    min-height: 80px;
+    min-height: 0;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -2212,6 +2235,66 @@ const STYLES = `
     .track-title { font-size: 22px; }
     .modal-sheet { max-height: 80%; }
   }
+
+  /* Wide player tab (a computer, full-width card): large cover on the left; on the
+     right, the queue with the track info and controls under it. The player panel and
+     its main block step aside (display: contents) so that their children sit in the
+     tab body's grid. */
+  @container mml-ptab (min-width: 800px) {
+    .card-root:not(.mml-mobile) .player-tab-body {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) clamp(420px, 36%, 480px);
+      /* The queue keeps about three tracks; a card too short for that and the
+         controls scrolls instead of cutting the output row. */
+      grid-template-rows: minmax(150px, 1fr) auto;
+      overflow-y: auto;
+      position: relative;
+      container: mml-pbody / size;
+    }
+    .card-root:not(.mml-mobile) :is(.player-panel, .player-main) { display: contents; }
+    .card-root:not(.mml-mobile) .player-art-section {
+      grid-column: 1; grid-row: 1 / 3;
+      /* Visible height of the tab, even when the right column scrolls. */
+      align-self: start;
+      position: sticky; top: 0;
+      height: 100cqh;
+      box-sizing: border-box;
+      padding: 24px;
+      container: mml-art / size;
+    }
+    /* Square, as large as the left column allows. Lighter shadow: it has to stay
+       inside the section's padding (overflow hidden). */
+    .card-root:not(.mml-mobile) .art-wrapper { height: auto; }
+    .card-root:not(.mml-mobile) :is(.art, .art-placeholder) {
+      height: auto;
+      width: min(100cqw, 100cqh);
+      max-width: none;
+    }
+    .card-root:not(.mml-mobile) .art { box-shadow: 0 4px 16px rgba(0,0,0,.35); }
+    .card-root:not(.mml-mobile) .queue-section { grid-column: 2; grid-row: 1; border-left: 1px solid var(--border); }
+    .card-root:not(.mml-mobile) .player-controls-section {
+      grid-column: 2; grid-row: 2;
+      border-left: 1px solid var(--border);
+      border-top: 1px solid var(--border);
+      padding: 14px 24px 18px;
+    }
+    /* Room for the queue button (absolute, right) beside repeat. */
+    .card-root:not(.mml-mobile) .controls { padding: 0 36px; gap: 4px; }
+    .card-root:not(.mml-mobile) .controls .ctrl-btn { flex-shrink: 0; }
+    /* No queue (hidden by its button, or show_queue: false): the controls take the
+       whole column, centred. */
+    .card-root:not(.mml-mobile) .player-tab-body:not(:has(> .queue-section:not([style*="none"]))) .player-controls-section {
+      grid-row: 1 / 3;
+      justify-content: center;
+      border-top: none;
+    }
+    /* Output panel over the right column only: the cover stays in view. */
+    .card-root:not(.mml-mobile) .out-panel { grid-column: 2; grid-row: 1 / 3; }
+  }
+  /* Stacked player too short for a useful cover: no cover, the controls get the room. */
+  @container mml-main (max-height: 400px) {
+    .player-art-section { display: none; }
+  }
   .queue-header { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text2); padding: 10px 16px 4px; display: flex; align-items: center; justify-content: space-between; }
   .queue-header-label { flex: 1; }
   .queue-item { display: flex; align-items: center; gap: 10px; padding: 8px 16px; cursor: pointer; transition: background .15s; }
@@ -2550,6 +2633,8 @@ const _exposedEntityId = (cardId) => `select.mml_${cardId}_tab`;
 // A Music Assistant browse path: <provider instance>://<anything> (4.20.2, browse tab option `path`).
 const BROWSE_PATH_RE = /^[A-Za-z0-9_-]+:\/\/\S*$/;
 const BROWSE_VIEWS = ["list", "grid"];
+// Items asked for per browse folder = the server's maximum (api.BROWSE_MAX_ITEMS).
+const BROWSE_LIMIT = 10000;
 // `provider` given with `path`: same source when it is the path's instance id or its type (domain).
 const _pathMatchesProvider = (path, provider) => {
   const scheme = path.split("://")[0].toLowerCase();
@@ -2658,6 +2743,10 @@ function _buildResolvedTabsRaw(config) {
       }
       if (type === "player") {
         tab.show_queue = t.show_queue !== false;
+      }
+      // Library tab: favorites only (default, as since 4.2.0) or the whole MA library.
+      if (type === "library") {
+        tab.favorites_only = t.favorites_only !== false;
       }
       if (type === "search") {
         tab.search_layout = t.search_layout === "columns" ? "columns" : "rows";
@@ -3031,6 +3120,7 @@ class MyMusicLibraryCard extends HTMLElement {
     try {
       const cfg = await this._hass.callWS({ type: "my_music_library/config" });
       this._debugMode = !!cfg?.debug_mode;
+      if (cfg?.image_key) this._imageKey = cfg.image_key;
       this._debugLog("Config loaded:", JSON.stringify(cfg));
       // Only flip to "disconnected" on an explicit false — a missing/failed
       // fetch (cfg undefined) shouldn't itself trigger the banner.
@@ -3344,9 +3434,10 @@ class MyMusicLibraryCard extends HTMLElement {
   _renderPlayerTab(tabDef) {
     const showQueue = tabDef?.show_queue !== false;
     return `
-      <div class="tab-panel" data-panel="${this._esc(this._firstTabId("player") || "player")}">
+      <div class="tab-panel player-tab" data-panel="${this._esc(this._firstTabId("player") || "player")}">
         <div class="player-tab-body">
           <div class="player-panel">
+            <div class="player-main">
             <div class="player-art-section">
               <div class="art-wrapper" id="art-wrapper"></div>
             </div>
@@ -3382,6 +3473,7 @@ class MyMusicLibraryCard extends HTMLElement {
                 <span class="device-name" id="device-name">${this._t("player.no_player")}</span>
                 <span class="device-switch-btn">${ICONS.swap}</span>
               </div>
+            </div>
             </div>
             <div class="out-panel" id="out-panel" hidden></div>
           </div>
@@ -4116,14 +4208,24 @@ class MyMusicLibraryCard extends HTMLElement {
   _resolveImageUrl(url) {
     if (!url) return "";
     if (!url.startsWith("http")) {
+      const keyed = this._withImageKey(url);
       const hasHassUrl = typeof this._hass?.hassUrl === "function";
-      return hasHassUrl ? this._hass.hassUrl(url) : url;
+      return hasHassUrl ? this._hass.hassUrl(keyed) : keyed;
     }
     const isMixedContent = location.protocol === "https:" && url.startsWith("http://");
     if (isMixedContent) {
-      return `/my_music_library/image_proxy?url=${encodeURIComponent(url)}`;
+      return this._withImageKey(`/my_music_library/image_proxy?url=${encodeURIComponent(url)}`);
     }
     return url;
+  }
+
+  /* Our image views (thumb, image_proxy) answer only with the image key of the WS
+     config (<img> cannot send the token): set on every URL of ours, replacing an
+     older one (queues stored before a key change, URLs built before the config). */
+  _withImageKey(url) {
+    // No key yet (config not back): keep the one the server put in its own URLs.
+    if (!this._imageKey || !/^\/my_music_library\/(thumb|image_proxy)\?/.test(url)) return url;
+    return `${url.replace(/&k=[^&]*/g, "")}&k=${encodeURIComponent(this._imageKey)}`;
   }
 
   /* ── Title / artist marquee: text wider than its box scrolls, after MARQUEE_DELAY_MS ── */
@@ -5515,25 +5617,41 @@ class MyMusicLibraryCard extends HTMLElement {
       }
       this._attachItemActions(el);
 
-      if (lazyState.length > 0) {
+      // Card sections are horizontal lanes: their next batch loads when the lane
+      // itself nears its right end (forum t/1028632 #21: albums stuck at 15, the
+      // panel's vertical scroll never reached them). List sections (tracks) load
+      // on the panel's vertical scroll.
+      const appendBatch = (st) => {
+        const batch = st.items.slice(st.loaded, st.loaded + LAZY_BATCH);
+        st.loaded += batch.length;
+        if (st.isCard) {
+          const scroll = st.el.querySelector(".lib-scroll");
+          if (scroll) scroll.insertAdjacentHTML("beforeend", batch.map(i => this._renderSearchCard(i, st.iconName)).join(""));
+        } else {
+          st.el.insertAdjacentHTML("beforeend", batch.map(i => this._renderResultItem(i, st.iconName)).join(""));
+        }
+        this._attachItemActions(st.el);
+      };
+      for (const st of lazyState.filter(s => s.isCard)) {
+        const lane = st.el.querySelector(".lib-scroll");
+        if (!lane) continue;
+        const onLaneScroll = () => {
+          if (lane.scrollLeft + lane.clientWidth < lane.scrollWidth - 300) return;
+          appendBatch(st);
+          if (st.loaded >= st.items.length) lane.removeEventListener("scroll", onLaneScroll);
+        };
+        lane.addEventListener("scroll", onLaneScroll, { passive: true });
+      }
+      const listState = lazyState.filter(s => !s.isCard);
+      if (listState.length > 0) {
         const scrollContainer = el.closest(".tab-panel") || el.parentElement;
         const onScroll = () => {
           let allDone = true;
-          for (const st of lazyState) {
+          for (const st of listState) {
             if (st.loaded >= st.items.length) continue;
             const rect = st.el.getBoundingClientRect();
             const containerRect = scrollContainer.getBoundingClientRect();
-            if (rect.bottom < containerRect.bottom + 200) {
-              const batch = st.items.slice(st.loaded, st.loaded + LAZY_BATCH);
-              st.loaded += batch.length;
-              if (st.isCard) {
-                const scroll = st.el.querySelector(".lib-scroll");
-                if (scroll) scroll.insertAdjacentHTML("beforeend", batch.map(i => this._renderSearchCard(i, st.iconName)).join(""));
-              } else {
-                st.el.insertAdjacentHTML("beforeend", batch.map(i => this._renderResultItem(i, st.iconName)).join(""));
-              }
-              this._attachItemActions(st.el);
-            }
+            if (rect.bottom < containerRect.bottom + 200) appendBatch(st);
             if (st.loaded < st.items.length) allDone = false;
           }
           if (allDone) scrollContainer.removeEventListener("scroll", onScroll);
@@ -5818,9 +5936,11 @@ class MyMusicLibraryCard extends HTMLElement {
     }
     this._libLoadId = (this._libLoadId || 0) + 1;
     const loadId = this._libLoadId;
-    // The library only ever shows what you've favorited/saved in MA — browsing
-    // the full catalogue is what Search (and the library's own Browse mode) is for.
-    const favorite = true;
+    // Favorites only by default (since 4.2.0); `favorites_only: false` lists the
+    // whole MA library ("all": MA reads favorite=false as non-favorites only).
+    const favoriteTab = this._resolvedTabs.find(t => t.id === this._tab && t.type === "library")
+      || this._resolvedTabs.find(t => t.type === "library");
+    const favorite = favoriteTab?.favorites_only === false ? "all" : true;
     const sourceFilter = this._libSourceFilter;
     const activeProviders = this._activeProviderFilter();
 
@@ -6988,8 +7108,8 @@ class MyMusicLibraryCard extends HTMLElement {
     this._attachBrowseNav(libEl);
 
     try {
-      // 500 = the server's maximum (default 200: a provider's "Albums" folder is often longer).
-      const path = uri ? `browse?uri=${encodeURIComponent(uri)}&limit=500` : "browse?limit=500";
+      // The server's maximum (default 200: a provider's "Albums" folder is often longer).
+      const path = uri ? `browse?uri=${encodeURIComponent(uri)}&limit=${BROWSE_LIMIT}` : `browse?limit=${BROWSE_LIMIT}`;
       const data = await this._callIntegration("GET", path);
       if (loadId !== this._browseLoadId) return; // a newer level was asked for meanwhile
       const items = this._browseVisibleItems(data?.items || [], uri);
@@ -7738,7 +7858,7 @@ class MyMusicLibraryCardEditor extends HTMLElement {
     player: ["type", "id", "label", "icon", "show_in_nav", "show_queue"],
     queue: ["type", "id", "label", "icon", "show_in_nav"],
     search: ["type", "id", "label", "icon", "show_in_nav", "search_layout"],
-    library: ["type", "id", "label", "icon", "show_in_nav", "sections", "layout", "provider"],
+    library: ["type", "id", "label", "icon", "show_in_nav", "sections", "layout", "provider", "favorites_only"],
     discovery: ["type", "id", "label", "icon", "show_in_nav", "provider"],
     browse: ["type", "id", "label", "icon", "show_in_nav", "provider", "path", "show_path", "view"],
     playlist: ["type", "id", "label", "icon", "show_in_nav", "playlist_uri", "playlist_label", "playlist_thumbnail"],
@@ -7799,6 +7919,7 @@ class MyMusicLibraryCardEditor extends HTMLElement {
     if (tab.type === "player") body += this._renderTabToggle(tab, index, "show_queue", "editor.player_show_queue");
     if (["library", "discovery", "browse"].includes(tab.type)) body += this._renderProviderEditor(tab, index);
     if (tab.type === "browse") body += this._renderBrowsePathEditor(tab, index);
+    if (tab.type === "library") body += this._renderTabToggle(tab, index, "favorites_only", "editor.library_favorites_only");
     if (tab.type === "library") body += this._renderSectionsEditor(tab, index);
     if (tab.type === "search") body += this._renderSearchLayoutEditor(tab, index);
     if (tab.type === "playlist") body += this._renderPlaylistEditor(tab, index);

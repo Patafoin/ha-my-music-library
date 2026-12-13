@@ -24,7 +24,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 
-from .api import ImageProxyView, MAThumbnailView, MAQueueView, MusicAssistantBrowseView, MusicAssistantLibraryView, MusicAssistantProvidersView, MusicAssistantRecommendationsView, MusicAssistantSearchView, MusicAssistantSubitemsView, OutputsView, PlayerQueueJumpView, PlayerQueueView
+from .api import async_load_image_key, image_key, ImageProxyView, MAThumbnailView, MAQueueView, MusicAssistantBrowseView, MusicAssistantLibraryView, MusicAssistantProvidersView, MusicAssistantRecommendationsView, MusicAssistantSearchView, MusicAssistantSubitemsView, OutputsView, PlayerQueueJumpView, PlayerQueueView
 from .card_tabs import WS_COMMANDS as CARD_TAB_WS_COMMANDS, CardTabs, get_card_tabs
 from .const import CARD_JS_FILENAME, CARD_URL, CONF_CAN_SWITCH_USER, CONF_DEBUG_MODE, CONF_DEFAULT_OUTPUT_MODE, CONF_DEFAULT_PLAYER, CONF_DEFAULT_TAB, CONF_EXCLUDED_PLAYERS, CONF_HA_USER, CONF_HA_USERS, CONF_MA_URL, CONFIG_ENTRY_VERSION, DEFAULT_OUTPUT_MODE, DEFAULT_TAB, DOMAIN, ICON_URL, WS_CONFIG_COMMAND, WS_SUBSCRIBE_QUEUE_COMMAND
 from .duplicates import ISSUE_DUPLICATE_ENTITIES, async_track_duplicates, async_update_issue
@@ -95,6 +95,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data[DOMAIN]["queues"] = stored.get("queues", {})
     # "groups" (card-side copy of group members, < 4.8.0) is dropped: MA is the source of truth.
     hass.data[DOMAIN]["presets"] = stored.get("presets", [])
+    # Key of the image views (thumb, image_proxy), loaded by <img> tags without a token.
+    await async_load_image_key(hass)
     return True
 
 
@@ -379,6 +381,8 @@ def _register_websocket_commands(hass: HomeAssistant) -> None:
                 "switch_profiles": switch_profiles,
                 "all_profiles": all_profiles(hass) if is_admin and entry.state == ConfigEntryState.LOADED else None,
                 "debug_mode": bool(entry.options.get(CONF_DEBUG_MODE, False)),
+                # authenticated users only: the image views answer to it alone
+                "image_key": image_key(),
             },
         )
 

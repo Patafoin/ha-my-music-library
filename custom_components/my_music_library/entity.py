@@ -32,8 +32,14 @@ class MusicAssistantBaseEntity(Entity):
         if TYPE_CHECKING:
             assert provider is not None
 
+        # music-assistant-models >=1.1.237 dropped mac_address/ip_address from device_info
+        # (kept in device_info.identifiers instead); getattr keeps us working either way.
+        mac_address = getattr(self.player.device_info, "mac_address", None)
+        # connections goes into the constructor: DeviceInfo became a dataclass and
+        # item assignment is deprecated (HA 2026.12.2), removed in HA 2027.12.0.
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, player_id)},
+            connections={("mac", mac_address)} if mac_address else set(),
             manufacturer=self.player.device_info.manufacturer or provider.name,
             model=self.player.device_info.model or self.player.name,
             name=self.player.name,
@@ -41,13 +47,6 @@ class MusicAssistantBaseEntity(Entity):
             sw_version=self.player.device_info.software_version,
             model_id=self.player.device_info.model_id,
         )
-        # music-assistant-models >=1.1.237 dropped mac_address/ip_address from device_info
-        # (kept in device_info.identifiers instead); getattr keeps us working either way.
-        mac_address = getattr(self.player.device_info, "mac_address", None)
-        if mac_address:
-            self._attr_device_info["connections"] = {
-                ("mac", mac_address),
-            }
 
     async def async_added_to_hass(self) -> None:
         """Register callbacks."""
