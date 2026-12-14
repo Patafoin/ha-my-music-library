@@ -2,6 +2,10 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.22.1 — Security hardening of the image endpoints
+
+- **Security** — follow-up to issue #28 (fixed in 4.22.0). The image endpoints now only return raster images (JPEG, PNG, WebP, GIF, AVIF, BMP, icons), never SVG, which can carry script. `image_proxy` no longer passes on the status code of the address it fetched (it answers 502 on any failure), which told what answers on your network. Nothing to change on your side.
+
 ## 4.22.0 — Whole library, wide player, longer lists
 
 - **New** — library tab option **`favorites_only`** (toggle *Favorites only* in the visual editor): set it to `false` and the tab lists **your whole Music Assistant library**, loaded as you scroll, instead of your favorites only. Favorites stay the default. See [Library sections](README.md#library-sections).

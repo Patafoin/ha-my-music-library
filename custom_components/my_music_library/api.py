@@ -45,6 +45,11 @@ BROWSE_MAX_ITEMS = 10000
 
 IMAGE_KEY_PARAM = "k"
 IMAGE_MAX_BYTES = 15 * 1024 * 1024
+# Raster formats only: an SVG can carry script (issue #28). Icons: radio logos.
+IMAGE_TYPES = frozenset({
+    "image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/gif",
+    "image/avif", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon",
+})
 _IMAGE_KEY_STORE_KEY = f"{DOMAIN}_image_key"
 _IMAGE_KEY_STORE_VERSION = 1
 # A proxied image is shown in <img> only: opened on its own, nothing in it runs.
@@ -81,8 +86,8 @@ def _image_key_ok(request: web.Request) -> bool:
 
 
 async def _read_image(resp: aiohttp.ClientResponse) -> bytes | None:
-    """Body of an image response; None when it is not an image or too big."""
-    if not (resp.content_type or "").startswith("image/"):
+    """Body of an image response; None when it is not a raster image or too big."""
+    if (resp.content_type or "").lower() not in IMAGE_TYPES:
         return None
     body = bytearray()
     async for chunk in resp.content.iter_chunked(65536):
@@ -1433,8 +1438,9 @@ class ImageProxyView(HomeAssistantView):
     """Proxy an image URL through HA to avoid mixed-content / CORS issues.
 
     GET /my_music_library/image_proxy?url=<encoded_url>&k=<image key>
-        → binary image response (403 without the image key, 502 when the
-        target is not an image or is bigger than IMAGE_MAX_BYTES)
+        → binary image response (403 without the image key; 502 for any
+        failure: the target's own status is never passed on, it would tell
+        what answers on the network)
     """
 
     url = "/my_music_library/image_proxy"
@@ -1457,7 +1463,7 @@ class ImageProxyView(HomeAssistantView):
                 timeout=aiohttp.ClientTimeout(total=10),
             ) as resp:
                 if resp.status != 200:
-                    return web.Response(status=resp.status)
+                    return web.Response(status=HTTPStatus.BAD_GATEWAY)
                 body = await _read_image(resp)
                 if body is None:
                     return web.Response(status=HTTPStatus.BAD_GATEWAY)
