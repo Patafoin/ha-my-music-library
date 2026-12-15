@@ -43,6 +43,7 @@ ICON_URL = f"/{DOMAIN}/icon.png"
 
 # WebSocket command exposed to the frontend card
 WS_CONFIG_COMMAND = f"{DOMAIN}/config"
+WS_IMAGE_KEY_COMMAND = f"{DOMAIN}/image_key"
 # WebSocket subscription streaming MA queue changes to the card (queue_push.py)
 WS_SUBSCRIBE_QUEUE_COMMAND = f"{DOMAIN}/subscribe_queue"
 SIGNAL_QUEUE_EVENT = f"{DOMAIN}_queue_event"

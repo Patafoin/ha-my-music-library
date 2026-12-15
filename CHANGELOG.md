@@ -2,6 +2,12 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.23.0 — Image endpoints: local network out of reach, keys per session
+
+- **Security** — the image proxy (`/my_music_library/image_proxy`, and `/my_music_library/thumb` for image URLs) only fetches images from **public addresses** now: never your local network (cameras, router, NAS…), loopback or link-local addresses, whatever the URL, its DNS answers or its redirects. Your Music Assistant server stays reachable, as before. Until now, anyone holding the image key could read an image served on your network, such as a camera snapshot.
+- **Security** — the image key is now **one per signed-in session**, signed with that session's own key, valid one day and renewed by the card on its own. It stops working when the session ends (logout, token revoked, user disabled). The single key of 4.22, shared by every user and never renewed, is deleted at startup. Nothing to change on your side; a card left open since before the update shows its covers again after a page refresh.
+- If one of your cards shows images served by another machine of your network over plain http while Home Assistant is opened over https (custom images in the card's configuration), they no longer load through the proxy: serve them over https, or from Home Assistant's `www` folder.
+
 ## 4.22.1 — Security hardening of the image endpoints
 
 - **Security** — follow-up to issue #28 (fixed in 4.22.0). The image endpoints now only return raster images (JPEG, PNG, WebP, GIF, AVIF, BMP, icons), never SVG, which can carry script. `image_proxy` no longer passes on the status code of the address it fetched (it answers 502 on any failure), which told what answers on your network. Nothing to change on your side.

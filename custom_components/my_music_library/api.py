@@ -5,10 +5,8 @@ import asyncio
 import dataclasses
 import enum
 import hashlib
-import hmac
 import logging
 import re
-import secrets
 from http import HTTPStatus
 from types import SimpleNamespace
 from typing import Any
@@ -22,11 +20,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.storage import Store
 
 from . import outputs, profiles
 from .const import CONF_MA_URL, DOMAIN
 from .entity import UNIQUE_ID_PREFIX
+from .image_access import (
+    IMAGE_KEY_PARAM,
+    current_image_key,
+    fetch_public_image,
+    image_key_valid,
+    keyed,
+    same_origin,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -35,54 +40,27 @@ _LOGGER = logging.getLogger(__name__)
 BROWSE_MAX_ITEMS = 10000
 
 
-# ── Image key ────────────────────────────────────────────────────────────────
-# The two image views (thumb, image_proxy) are loaded by <img> tags, which
-# cannot send the Bearer token: they stay requires_auth = False, but answer only
-# with this key, given to authenticated users (thumbnail URLs of our API
-# answers, WS config `image_key`). Without it they fetched any URL for anyone
-# (SSRF, and SVG served from Home Assistant's origin). Persisted, so that
-# thumbnail URLs a card already holds survive a restart of Home Assistant.
+# ── Image views ──────────────────────────────────────────────────────────────
+# thumb and image_proxy are loaded by <img> tags (no token): they answer only
+# with an image key, and fetch from the network at public addresses only,
+# Music Assistant's server excepted — see image_access.py.
 
-IMAGE_KEY_PARAM = "k"
 IMAGE_MAX_BYTES = 15 * 1024 * 1024
 # Raster formats only: an SVG can carry script (issue #28). Icons: radio logos.
 IMAGE_TYPES = frozenset({
     "image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/webp", "image/gif",
     "image/avif", "image/bmp", "image/x-icon", "image/vnd.microsoft.icon",
 })
-_IMAGE_KEY_STORE_KEY = f"{DOMAIN}_image_key"
-_IMAGE_KEY_STORE_VERSION = 1
 # A proxied image is shown in <img> only: opened on its own, nothing in it runs.
 _IMAGE_HEADERS = {
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     "X-Content-Type-Options": "nosniff",
 }
 
-_image_key: str | None = None
-
-
-async def async_load_image_key(hass: HomeAssistant) -> str:
-    """Load (or create once) the image key, and use it for the thumbnail URLs."""
-    global _image_key
-    store: Store[dict[str, str]] = Store(hass, _IMAGE_KEY_STORE_VERSION, _IMAGE_KEY_STORE_KEY, private=True)
-    data = await store.async_load() or {}
-    key = data.get("key")
-    if not isinstance(key, str) or len(key) < 32:
-        key = secrets.token_urlsafe(32)
-        await store.async_save({"key": key})
-    _image_key = key
-    return key
-
-
-def image_key() -> str | None:
-    """The image key (None before setup)."""
-    return _image_key
-
 
 def _image_key_ok(request: web.Request) -> bool:
-    """True when the request carries the image key."""
-    given = request.query.get(IMAGE_KEY_PARAM, "")
-    return bool(_image_key) and hmac.compare_digest(given.encode(), _image_key.encode())
+    """True when the request carries a valid image key (image_access.image_key_valid)."""
+    return image_key_valid(request.app["hass"], request.query.get(IMAGE_KEY_PARAM, ""))
 
 
 async def _read_image(resp: aiohttp.ClientResponse) -> bytes | None:
@@ -168,9 +146,7 @@ def _make_thumb_url(raw_path: str, provider: str = "", proxy_id: str = "") -> st
         url += f"&provider={quote(provider, safe='')}"
     if proxy_id:
         url += f"&id={quote(proxy_id, safe='')}"
-    if _image_key:
-        url += f"&{IMAGE_KEY_PARAM}={_image_key}"
-    return url
+    return keyed(url, current_image_key())
 
 
 def _item_thumb_url(item: dict) -> str:
@@ -1438,9 +1414,10 @@ class ImageProxyView(HomeAssistantView):
     """Proxy an image URL through HA to avoid mixed-content / CORS issues.
 
     GET /my_music_library/image_proxy?url=<encoded_url>&k=<image key>
-        → binary image response (403 without the image key; 502 for any
+        → binary image response (403 without a valid image key; 502 for any
         failure: the target's own status is never passed on, it would tell
-        what answers on the network)
+        what answers on the network). Public addresses only, Music
+        Assistant's server excepted (image_access.py).
     """
 
     url = "/my_music_library/image_proxy"
@@ -1455,25 +1432,27 @@ class ImageProxyView(HomeAssistantView):
         image_url = request.query.get("url", "").strip()
         if not image_url or not image_url.startswith(("http://", "https://")):
             return web.Response(status=HTTPStatus.BAD_REQUEST)
-
-        session = async_get_clientsession(hass)
-        try:
-            async with session.get(
-                image_url,
-                timeout=aiohttp.ClientTimeout(total=10),
-            ) as resp:
-                if resp.status != 200:
-                    return web.Response(status=HTTPStatus.BAD_GATEWAY)
-                body = await _read_image(resp)
-                if body is None:
-                    return web.Response(status=HTTPStatus.BAD_GATEWAY)
-                return web.Response(
-                    body=body,
-                    content_type=resp.content_type,
-                    headers={"Cache-Control": "private, max-age=300", **_IMAGE_HEADERS},
-                )
-        except Exception:  # noqa: BLE001
+        if (image := await _fetch_image(hass, image_url, _get_mass_url(hass))) is None:
             return web.Response(status=HTTPStatus.BAD_GATEWAY)
+        body, content_type = image
+        return web.Response(
+            body=body,
+            content_type=content_type,
+            headers={"Cache-Control": "private, max-age=300", **_IMAGE_HEADERS},
+        )
+
+
+async def _fetch_image(hass: HomeAssistant, url: str, ma_url: str | None) -> tuple[bytes, str] | None:
+    """A raster image, from Music Assistant's server or from a public address only (image_access.py)."""
+    if not same_origin(url, ma_url):
+        return await fetch_public_image(hass, url, _read_image)
+    try:
+        async with async_get_clientsession(hass).get(url, timeout=aiohttp.ClientTimeout(total=10)) as resp:
+            if resp.status != 200 or (body := await _read_image(resp)) is None:
+                return None
+            return body, resp.content_type
+    except Exception:  # noqa: BLE001
+        return None
 
 
 THUMB_SIZE = 512  # px, one of the sizes MA's image proxy accepts (0, 80, 160, 256, 512, 1024)
@@ -1553,7 +1532,6 @@ class MAThumbnailView(HomeAssistantView):
         image_id = request.query.get("id", "").strip().lower()
 
         ma_url = _get_mass_url(hass)
-        session = async_get_clientsession(hass)
 
         urls_to_try: list[str] = []
         if raw_path.startswith(("http://", "https://")):
@@ -1568,21 +1546,12 @@ class MAThumbnailView(HomeAssistantView):
                 urls_to_try.append(f"{ma_url}{raw_path}")
 
         for image_url in urls_to_try:
-            try:
-                async with session.get(
-                    image_url,
-                    timeout=aiohttp.ClientTimeout(total=10),
-                ) as resp:
-                    if resp.status != 200:
-                        continue
-                    if (body := await _read_image(resp)) is None:
-                        continue
-                    return web.Response(
-                        body=body,
-                        content_type=resp.content_type,
-                        headers={"Cache-Control": "private, max-age=3600", **_IMAGE_HEADERS},
-                    )
-            except Exception:  # noqa: BLE001
-                continue
+            if (image := await _fetch_image(hass, image_url, ma_url)) is not None:
+                body, content_type = image
+                return web.Response(
+                    body=body,
+                    content_type=content_type,
+                    headers={"Cache-Control": "private, max-age=3600", **_IMAGE_HEADERS},
+                )
 
         return web.Response(status=HTTPStatus.NOT_FOUND)

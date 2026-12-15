@@ -17,16 +17,17 @@ from homeassistant.components.websocket_api import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.loader import async_get_integration
 
-from .api import async_load_image_key, image_key, ImageProxyView, MAThumbnailView, MAQueueView, MusicAssistantBrowseView, MusicAssistantLibraryView, MusicAssistantProvidersView, MusicAssistantRecommendationsView, MusicAssistantSearchView, MusicAssistantSubitemsView, OutputsView, PlayerQueueJumpView, PlayerQueueView
+from .api import ImageProxyView, MAThumbnailView, MAQueueView, MusicAssistantBrowseView, MusicAssistantLibraryView, MusicAssistantProvidersView, MusicAssistantRecommendationsView, MusicAssistantSearchView, MusicAssistantSubitemsView, OutputsView, PlayerQueueJumpView, PlayerQueueView
 from .card_tabs import WS_COMMANDS as CARD_TAB_WS_COMMANDS, CardTabs, get_card_tabs
-from .const import CARD_JS_FILENAME, CARD_URL, CONF_CAN_SWITCH_USER, CONF_DEBUG_MODE, CONF_DEFAULT_OUTPUT_MODE, CONF_DEFAULT_PLAYER, CONF_DEFAULT_TAB, CONF_EXCLUDED_PLAYERS, CONF_HA_USER, CONF_HA_USERS, CONF_MA_URL, CONFIG_ENTRY_VERSION, DEFAULT_OUTPUT_MODE, DEFAULT_TAB, DOMAIN, ICON_URL, WS_CONFIG_COMMAND, WS_SUBSCRIBE_QUEUE_COMMAND
+from .const import CARD_JS_FILENAME, CARD_URL, CONF_CAN_SWITCH_USER, CONF_DEBUG_MODE, CONF_DEFAULT_OUTPUT_MODE, CONF_DEFAULT_PLAYER, CONF_DEFAULT_TAB, CONF_EXCLUDED_PLAYERS, CONF_HA_USER, CONF_HA_USERS, CONF_MA_URL, CONFIG_ENTRY_VERSION, DEFAULT_OUTPUT_MODE, DEFAULT_TAB, DOMAIN, ICON_URL, WS_CONFIG_COMMAND, WS_IMAGE_KEY_COMMAND, WS_SUBSCRIBE_QUEUE_COMMAND
+from .image_access import async_remove_legacy_key, image_key_for
 from .duplicates import ISSUE_DUPLICATE_ENTITIES, async_track_duplicates, async_update_issue
 from .mass_connection import MyMusicLibraryConfigEntry, async_connect, async_disconnect
 from .missing_players import async_track_missing
@@ -95,8 +96,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     hass.data[DOMAIN]["queues"] = stored.get("queues", {})
     # "groups" (card-side copy of group members, < 4.8.0) is dropped: MA is the source of truth.
     hass.data[DOMAIN]["presets"] = stored.get("presets", [])
-    # Key of the image views (thumb, image_proxy), loaded by <img> tags without a token.
-    await async_load_image_key(hass)
+    # 4.22's single image key, shared by every user: gone (image keys are per session now, image_access.py).
+    await async_remove_legacy_key(hass)
     return True
 
 
@@ -366,6 +367,7 @@ def _register_websocket_commands(hass: HomeAssistant) -> None:
                 if (allowed := profiles_allowed_players(hass, user_id)) is not None:
                     allowed_players = sorted(allowed)
 
+        image_key = image_key_for(hass, connection.refresh_token_id)
         connection.send_result(
             msg["id"],
             {
@@ -381,12 +383,21 @@ def _register_websocket_commands(hass: HomeAssistant) -> None:
                 "switch_profiles": switch_profiles,
                 "all_profiles": all_profiles(hass) if is_admin and entry.state == ConfigEntryState.LOADED else None,
                 "debug_mode": bool(entry.options.get(CONF_DEBUG_MODE, False)),
-                # authenticated users only: the image views answer to it alone
-                "image_key": image_key(),
+                # the image views answer to it alone: one per session, renewed by the card (WS image_key)
+                "image_key": image_key[0] if image_key else None,
+                "image_key_expires": image_key[1] if image_key else None,
             },
         )
 
+    @websocket_command({vol.Required("type"): WS_IMAGE_KEY_COMMAND})
+    @callback
+    def ws_image_key(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
+        """Image key of this session ({key, expires}), for the card to renew it before it ends."""
+        found = image_key_for(hass, connection.refresh_token_id)
+        connection.send_result(msg["id"], {"key": found[0], "expires": found[1]} if found else {"key": None, "expires": None})
+
     async_register_command(hass, ws_get_config)
+    async_register_command(hass, ws_image_key)
     async_register_command(hass, ws_subscribe_queue)
     for command in CARD_TAB_WS_COMMANDS:
         async_register_command(hass, command)

@@ -44,7 +44,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
 
-from homeassistant.components.http import KEY_HASS, KEY_HASS_USER
+from homeassistant.components.http import KEY_HASS, KEY_HASS_REFRESH_TOKEN_ID, KEY_HASS_USER
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
@@ -62,6 +62,7 @@ from .const import (
     SUBENTRY_TYPE_PROFILE,
 )
 from .entity import UNIQUE_ID_PREFIX
+from .image_access import request_image_key
 from .mass_connection import (
     MAUser,
     MMLRuntimeData,
@@ -140,7 +141,8 @@ def user_scoped(
 ) -> Callable[..., Awaitable[web.StreamResponse]]:
     """Decorate an authenticated HTTP view method: run it for the requesting user.
 
-    As the profile named by the X-MML-Profile header, if that user may use it.
+    As the profile named by the X-MML-Profile header, if that user may use it, and
+    with the image key of the requesting session in the thumbnail URLs it writes.
     """
 
     @functools.wraps(handler)
@@ -152,7 +154,10 @@ def user_scoped(
         except ProfileSwitchDenied as err:
             return view.json_message(str(err), HTTPStatus.FORBIDDEN)
         try:
-            with acting_user(user_id, profile_id):
+            with (
+                acting_user(user_id, profile_id),
+                request_image_key(request.app[KEY_HASS], request.get(KEY_HASS_REFRESH_TOKEN_ID)),
+            ):
                 return await handler(view, request, *args, **kwargs)
         except PlayerNotAllowed as err:
             return view.json_message(str(err), HTTPStatus.FORBIDDEN)

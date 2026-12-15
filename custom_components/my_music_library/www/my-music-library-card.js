@@ -5,7 +5,9 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.22.1";
+const CARD_VERSION = "4.23.0";
+// Image key renewed when less than this is left (seconds; it lasts a day, image_access.py)
+const IMAGE_KEY_RENEW_S = 12 * 3600;
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
 const MARQUEE_DELAY_MS = 3000;
 const MARQUEE_END_PAUSE_MS = 1500;
@@ -3120,7 +3122,7 @@ class MyMusicLibraryCard extends HTMLElement {
     try {
       const cfg = await this._hass.callWS({ type: "my_music_library/config" });
       this._debugMode = !!cfg?.debug_mode;
-      if (cfg?.image_key) this._imageKey = cfg.image_key;
+      if (cfg?.image_key) this._setImageKey(cfg.image_key, cfg.image_key_expires);
       this._debugLog("Config loaded:", JSON.stringify(cfg));
       // Only flip to "disconnected" on an explicit false — a missing/failed
       // fetch (cfg undefined) shouldn't itself trigger the banner.
@@ -4221,11 +4223,32 @@ class MyMusicLibraryCard extends HTMLElement {
 
   /* Our image views (thumb, image_proxy) answer only with the image key of the WS
      config (<img> cannot send the token): set on every URL of ours, replacing an
-     older one (queues stored before a key change, URLs built before the config). */
+     older one (queues stored before a key change, URLs built before the config).
+     The key belongs to this browser's Home Assistant session and ends after a day:
+     renewed here when less than IMAGE_KEY_RENEW_S is left (4.23.0). */
   _withImageKey(url) {
     // No key yet (config not back): keep the one the server put in its own URLs.
     if (!this._imageKey || !/^\/my_music_library\/(thumb|image_proxy)\?/.test(url)) return url;
+    this._renewImageKeySoon();
     return `${url.replace(/&k=[^&]*/g, "")}&k=${encodeURIComponent(this._imageKey)}`;
+  }
+
+  _setImageKey(key, expires) {
+    this._imageKey = key;
+    this._imageKeyExpires = Number(expires) || 0;
+  }
+
+  _renewImageKeySoon() {
+    if (this._imageKeyRenewing || !this._hass || !this._imageKeyExpires) return;
+    if (this._imageKeyExpires - Date.now() / 1000 > IMAGE_KEY_RENEW_S) return;
+    this._imageKeyRenewing = true;
+    this._hass.callWS({ type: "my_music_library/image_key" })
+      .then((res) => { if (res?.key) this._setImageKey(res.key, res.expires); })
+      .catch(() => {})
+      .finally(() => {
+        // a failed renewal is retried a minute later, not on every image
+        setTimeout(() => { this._imageKeyRenewing = false; }, 60000);
+      });
   }
 
   /* ── Title / artist marquee: text wider than its box scrolls, after MARQUEE_DELAY_MS ── */
