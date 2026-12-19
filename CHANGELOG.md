@@ -2,6 +2,10 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.23.1
+
+- **Fix** — Browse (tab and library mode): with Music Assistant 2.11, a big library's *Artists* folder stopped around the letter E again. Music Assistant 2.11 now returns 500 items per folder unless asked for more; the card asks for up to 10,000 items again, as in 4.22.0. Older Music Assistant servers are not affected.
+
 ## 4.23.0 — Image endpoints: local network out of reach, keys per session
 
 - **Security** — the image proxy (`/my_music_library/image_proxy`, and `/my_music_library/thumb` for image URLs) only fetches images from **public addresses** now: never your local network (cameras, router, NAS…), loopback or link-local addresses, whatever the URL, its DNS answers or its redirects. Your Music Assistant server stays reachable, as before. Until now, anyone holding the image key could read an image served on your network, such as a camera snapshot.

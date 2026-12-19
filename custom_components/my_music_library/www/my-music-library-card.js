@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.23.0";
+const CARD_VERSION = "4.23.1";
 // Image key renewed when less than this is left (seconds; it lasts a day, image_access.py)
 const IMAGE_KEY_RENEW_S = 12 * 3600;
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed

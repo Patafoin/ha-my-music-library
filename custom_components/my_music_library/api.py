@@ -617,7 +617,11 @@ async def _browse_via_ma_client(
         # which drops BrowseFolder.path — the navigation path some providers
         # set explicitly (e.g. Deezer "…://Made For You" vs item_id
         # "made_for_me"). The raw dicts keep it.
-        items = await mass.send_command("music/browse", path=uri)
+        # `limit` explicitly: since Music Assistant 2.11, music/browse is paged and
+        # returns 500 items by default (a big library's Artists folder then stops
+        # around the letter E, forum t/1028632 #29). Older servers ignore the argument
+        # (MA drops unknown command arguments) and return the whole folder.
+        items = await mass.send_command("music/browse", path=uri, limit=limit)
     except Exception as err:  # noqa: BLE001
         _LOGGER.warning("browse(%r) failed: %s", uri, err)
         return None
