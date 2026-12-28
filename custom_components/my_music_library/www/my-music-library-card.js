@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.23.1";
+const CARD_VERSION = "4.25.1";
 // Image key renewed when less than this is left (seconds; it lasts a day, image_access.py)
 const IMAGE_KEY_RENEW_S = 12 * 3600;
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
@@ -15,6 +15,8 @@ const MARQUEE_SPEED_PX_S = 40;
 // Output panel volume buttons (mobile): step in %, and how long the panel waits for HA before re-rendering after a tap.
 const OUT_VOLUME_STEP = 2;
 const OUT_VOLUME_HOLD_MS = 1500;
+// Output panel: how long the "Undo" of a moved music stays offered
+const UNDO_TOAST_MS = 6000;
 // Card option volume_controls: what each volume row of the output panel shows.
 // "auto" = slider + – / + buttons on a phone, slider alone on a computer (4.18.0 behaviour).
 const VOLUME_CONTROLS = ["auto", "slider", "buttons", "both"];
@@ -56,6 +58,7 @@ const ICONS = {
   playlist: `<svg viewBox="0 0 24 24"><path d="M15 6H3v2h12V6zm0 4H3v2h12v-2zM3 16h8v-2H3v2zM17 6v8.18c-.31-.11-.65-.18-1-.18-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3V8h3V6h-5z"/></svg>`,
   chevronLeft: `<svg viewBox="0 0 24 24"><path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z"/></svg>`,
   chevronRight: `<svg viewBox="0 0 24 24"><path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"/></svg>`,
+  chevronDown: `<svg viewBox="0 0 24 24"><path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6 1.41-1.41z"/></svg>`,
   plus: `<svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2z"/></svg>`,
   minus: `<svg viewBox="0 0 24 24"><path d="M19 13H5v-2h14v2z"/></svg>`,
   group: `<svg viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></svg>`,
@@ -75,6 +78,8 @@ const ICONS = {
   infoOutline: `<svg viewBox="0 0 24 24"><path d="M11 9h2V7h-2m1 13c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8m0-18A10 10 0 0 0 2 12a10 10 0 0 0 10 10 10 10 0 0 0 10-10A10 10 0 0 0 12 2m-1 15h2v-6h-2v6z"/></svg>`,
   copy: `<svg viewBox="0 0 24 24"><path d="M19 21H8V7h11m0-2H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2m-3-4H4a2 2 0 0 0-2 2v14h2V3h12V1z"/></svg>`,
   warning: `<svg viewBox="0 0 24 24"><path d="M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z"/></svg>`,
+  moveTo: `<svg viewBox="0 0 24 24"><path d="M12.08 4.08 20 12l-7.92 7.92-1.41-1.42 5.5-5.5H2v-2h14.17l-5.5-5.5 1.41-1.42M20 12v10h2V2h-2v10z"/></svg>`,
+  tune: `<svg viewBox="0 0 24 24"><path d="M8 13a4 4 0 0 0-3.86 3H2v2h2.14A4 4 0 0 0 8 21a4 4 0 0 0 3.86-3H22v-2H11.86A4 4 0 0 0 8 13m0 6a2 2 0 1 1 0-4 2 2 0 0 1 0 4m11.86-13A4 4 0 0 0 16 3a4 4 0 0 0-3.86 3H2v2h10.14A4 4 0 0 0 16 11a4 4 0 0 0 3.86-3H22V6h-2.14M16 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4z"/></svg>`,
 };
 
 /* ─── i18n ────────────────────────────────────────────────── */
@@ -182,30 +187,25 @@ const TRANSLATIONS = {
     nav: { back: "← Back" },
     outputs: {
       open: "Choose output",
-      mode_switch: "Switch", mode_group: "Group", mode_control: "Control",
-      hint_switch: "Move the music to one or more outputs (same track, same position).",
-      hint_group: "Add outputs to the current group, or remove them.",
-      hint_control: "Choose which output this card controls.",
-      close: "Close", source: "Playing on", to: "Move to", current: "Current output",
-      select_hint: "Select one or more outputs",
-      switch_to_one: "Switch to {name}", switch_to_many: "Switch to {n} outputs",
-      switched: "Music moved to {name}",
-      group_of: "Group of {name}", in_group: "In the group", member_of: "With {name}",
-      cannot_group: "Can't be grouped with {name}", no_other_outputs: "No other output",
-      volumes: "Volume", group_volume: "Whole group", volume_down: "Volume down", volume_up: "Volume up",
+      close: "Close",
+      you_control: "You control", playing_elsewhere: "Playing elsewhere", available: "Available", controlled: "Controlled",
+      add_to_group: "Add to the group (the music plays here too)", remove_from_group: "Remove from the group",
+      control_this: "Control {name}", take_here: "Take the music here (only here)", nothing_to_take: "Nothing is playing on the controlled output",
+      switched: "Music moved to {name}", undo: "Undo",
+      left_group: "{name} left {leader}'s group and joined this one", joined_stopped: "{name} stopped “{title}” and joined the group",
+      in_group: "In the group", member_of: "With {name}",
+      cannot_group: "Can't be grouped with {name}",
+      group_volumes: "Volume of each output", volume_down: "Volume down", volume_up: "Volume up",
       presets: "Favorite groups", save_preset: "Save this group", preset_name: "Group name",
       save: "Save", cancel: "Cancel", preset_saved: "Group “{name}” saved",
       delete_preset: "Delete", delete_preset_confirm: "Delete the favorite group “{name}”?",
-      dissolve: "Ungroup all",
-      sessions: "Playing now", no_sessions: "Nothing is playing.", other_outputs: "Other outputs",
       other_players: "Other Home Assistant players",
-      show_offline: "Show {n} offline", hide_offline: "Hide offline",
       leader: "Leads the group", playing: "Playing", paused: "Paused", idle: "Idle", off: "Off", unavailable: "Offline",
       power_on: "Turn on", pin: "Default output on this device", unpin: "Default output on this device — tap to unpin",
       details: "Details", info_entity: "Entity", info_area: "Area", info_model: "Model", info_provider: "Provider", info_state: "State",
-      browser: "Browser", nothing: "Nothing playing", no_outputs: "No Music Assistant output found.",
+      browser: "Browser", no_outputs: "No Music Assistant output found.",
       action_failed: "Failed: {msg}",
-      listen_as: "Listen as", listen_as_hint: "Music Assistant account used on {name}: its library, searches and playback.", profile_down: "not connected", listening_as: "{output}: listening as {name}",
+      profile_label: "Profile {name}", profile_on: "Profile on {name}", change_profile: "Change the profile used on {name}", profile_down: "not connected", listening_as: "{output}: profile {name}",
     },
     settings: {
       title: "Settings",
@@ -251,6 +251,9 @@ const TRANSLATIONS = {
       tab_icon_hint: "e.g. mdi:play-circle",
       tab_show_in_nav: "Show in nav bar",
       player_show_queue: "Show the queue",
+      player_controls_position: "Controls on a wide player",
+      player_controls_position_queue: "Under the queue",
+      player_controls_position_art: "Under the cover",
       library_favorites_only: "Favorites only (off: the whole library)",
       advanced_config: "Advanced (YAML)",
       advanced_config_hint: "Extra properties not covered above, e.g. tap_action data/target",
@@ -438,30 +441,25 @@ const TRANSLATIONS = {
     nav: { back: "← Retour" },
     outputs: {
       open: "Choisir la sortie",
-      mode_switch: "Basculer", mode_group: "Grouper", mode_control: "Contrôler",
-      hint_switch: "Déplacer la musique vers une ou plusieurs sorties (même titre, même position).",
-      hint_group: "Ajouter des sorties au groupe en cours, ou en retirer.",
-      hint_control: "Choisir la sortie que cette carte pilote.",
-      close: "Fermer", source: "En cours sur", to: "Vers", current: "Sortie actuelle",
-      select_hint: "Sélectionnez une ou plusieurs sorties",
-      switch_to_one: "Basculer vers {name}", switch_to_many: "Basculer vers {n} sorties",
-      switched: "Musique basculée vers {name}",
-      group_of: "Groupe de {name}", in_group: "Dans le groupe", member_of: "Avec {name}",
-      cannot_group: "Ne peut pas être groupé avec {name}", no_other_outputs: "Aucune autre sortie",
-      volumes: "Volume", group_volume: "Tout le groupe", volume_down: "Baisser le volume", volume_up: "Monter le volume",
+      close: "Fermer",
+      you_control: "Vous contrôlez", playing_elsewhere: "Joue ailleurs", available: "Disponibles", controlled: "Contrôlé",
+      add_to_group: "Ajouter au groupe (la musique joue aussi ici)", remove_from_group: "Retirer du groupe",
+      control_this: "Contrôler {name}", take_here: "Emmener la musique ici (seulement ici)", nothing_to_take: "Rien ne joue sur la sortie contrôlée",
+      switched: "Musique déplacée vers {name}", undo: "Annuler",
+      left_group: "{name} quitte le groupe de {leader} et rejoint celui-ci", joined_stopped: "{name} arrête « {title} » et rejoint le groupe",
+      in_group: "Dans le groupe", member_of: "Avec {name}",
+      cannot_group: "Ne peut pas être groupé avec {name}",
+      group_volumes: "Volume de chaque sortie", volume_down: "Baisser le volume", volume_up: "Monter le volume",
       presets: "Groupes favoris", save_preset: "Enregistrer ce groupe", preset_name: "Nom du groupe",
       save: "Enregistrer", cancel: "Annuler", preset_saved: "Groupe « {name} » enregistré",
       delete_preset: "Supprimer", delete_preset_confirm: "Supprimer le groupe favori « {name} » ?",
-      dissolve: "Dissoudre le groupe",
-      sessions: "En cours de lecture", no_sessions: "Rien n'est en cours de lecture.", other_outputs: "Autres sorties",
       other_players: "Autres lecteurs Home Assistant",
-      show_offline: "Afficher {n} hors ligne", hide_offline: "Masquer les sorties hors ligne",
       leader: "Mène le groupe", playing: "Lecture", paused: "Pause", idle: "Inactif", off: "Éteint", unavailable: "Hors ligne",
       power_on: "Allumer", pin: "Sortie par défaut de cet appareil", unpin: "Sortie par défaut de cet appareil — toucher pour retirer",
       details: "Détails", info_entity: "Entité", info_area: "Pièce", info_model: "Modèle", info_provider: "Fournisseur", info_state: "État",
-      browser: "Navigateur", nothing: "Rien en cours de lecture", no_outputs: "Aucune sortie Music Assistant trouvée.",
+      browser: "Navigateur", no_outputs: "Aucune sortie Music Assistant trouvée.",
       action_failed: "Échec : {msg}",
-      listen_as: "Écouter en tant que", listen_as_hint: "Compte Music Assistant utilisé sur {name} : sa bibliothèque, ses recherches et ses lectures.", profile_down: "non connecté", listening_as: "{output} : écoute en tant que {name}",
+      profile_label: "Profil {name}", profile_on: "Profil sur {name}", change_profile: "Changer le profil utilisé sur {name}", profile_down: "non connecté", listening_as: "{output} : profil {name}",
     },
     settings: {
       title: "Paramètres",
@@ -507,6 +505,9 @@ const TRANSLATIONS = {
       tab_icon_hint: "ex. mdi:play-circle",
       tab_show_in_nav: "Afficher dans la barre de nav",
       player_show_queue: "Afficher la file d'attente",
+      player_controls_position: "Contrôles du lecteur large",
+      player_controls_position_queue: "Sous la file d'attente",
+      player_controls_position_art: "Sous la pochette",
       library_favorites_only: "Favoris seulement (désactivé : toute la bibliothèque)",
       advanced_config: "Avancé (YAML)",
       advanced_config_hint: "Propriétés supplémentaires non couvertes ci-dessus, ex. data/target de tap_action",
@@ -694,30 +695,25 @@ const TRANSLATIONS = {
     nav: { back: "← Zurück" },
     outputs: {
       open: "Ausgabe wählen",
-      mode_switch: "Wechseln", mode_group: "Gruppieren", mode_control: "Steuern",
-      hint_switch: "Die Musik auf eine oder mehrere Ausgaben verschieben (gleicher Titel, gleiche Position).",
-      hint_group: "Ausgaben zur aktuellen Gruppe hinzufügen oder entfernen.",
-      hint_control: "Wählen, welche Ausgabe diese Karte steuert.",
-      close: "Schließen", source: "Läuft auf", to: "Nach", current: "Aktuelle Ausgabe",
-      select_hint: "Eine oder mehrere Ausgaben wählen",
-      switch_to_one: "Zu {name} wechseln", switch_to_many: "Zu {n} Ausgaben wechseln",
-      switched: "Musik zu {name} verschoben",
-      group_of: "Gruppe von {name}", in_group: "In der Gruppe", member_of: "Mit {name}",
-      cannot_group: "Kann nicht mit {name} gruppiert werden", no_other_outputs: "Keine weitere Ausgabe",
-      volumes: "Lautstärke", group_volume: "Ganze Gruppe", volume_down: "Leiser", volume_up: "Lauter",
+      close: "Schließen",
+      you_control: "Sie steuern", playing_elsewhere: "Läuft woanders", available: "Verfügbar", controlled: "Gesteuert",
+      add_to_group: "Zur Gruppe hinzufügen (die Musik spielt auch hier)", remove_from_group: "Aus der Gruppe entfernen",
+      control_this: "{name} steuern", take_here: "Musik hierher mitnehmen (nur hier)", nothing_to_take: "Auf der gesteuerten Ausgabe läuft nichts",
+      switched: "Musik zu {name} verschoben", undo: "Rückgängig",
+      left_group: "{name} verlässt die Gruppe von {leader} und tritt dieser bei", joined_stopped: "{name} beendet „{title}“ und tritt der Gruppe bei",
+      in_group: "In der Gruppe", member_of: "Mit {name}",
+      cannot_group: "Kann nicht mit {name} gruppiert werden",
+      group_volumes: "Lautstärke jeder Ausgabe", volume_down: "Leiser", volume_up: "Lauter",
       presets: "Lieblingsgruppen", save_preset: "Diese Gruppe speichern", preset_name: "Gruppenname",
       save: "Speichern", cancel: "Abbrechen", preset_saved: "Gruppe „{name}“ gespeichert",
       delete_preset: "Löschen", delete_preset_confirm: "Lieblingsgruppe „{name}“ löschen?",
-      dissolve: "Gruppe auflösen",
-      sessions: "Aktuelle Wiedergabe", no_sessions: "Nichts wird abgespielt.", other_outputs: "Weitere Ausgaben",
       other_players: "Weitere Home-Assistant-Player",
-      show_offline: "{n} offline anzeigen", hide_offline: "Offline ausblenden",
       leader: "Führt die Gruppe", playing: "Wiedergabe", paused: "Pause", idle: "Inaktiv", off: "Aus", unavailable: "Offline",
       power_on: "Einschalten", pin: "Standardausgabe auf diesem Gerät", unpin: "Standardausgabe auf diesem Gerät — tippen zum Lösen",
       details: "Details", info_entity: "Entität", info_area: "Bereich", info_model: "Modell", info_provider: "Anbieter", info_state: "Status",
-      browser: "Browser", nothing: "Keine Wiedergabe", no_outputs: "Keine Music-Assistant-Ausgabe gefunden.",
+      browser: "Browser", no_outputs: "Keine Music-Assistant-Ausgabe gefunden.",
       action_failed: "Fehlgeschlagen: {msg}",
-      listen_as: "Hören als", listen_as_hint: "Music-Assistant-Konto auf {name}: seine Bibliothek, Suchen und Wiedergabe.", profile_down: "nicht verbunden", listening_as: "{output}: Hören als {name}",
+      profile_label: "Profil {name}", profile_on: "Profil auf {name}", change_profile: "Profil für {name} ändern", profile_down: "nicht verbunden", listening_as: "{output}: Profil {name}",
     },
     settings: {
       title: "Einstellungen",
@@ -763,6 +759,9 @@ const TRANSLATIONS = {
       tab_icon_hint: "z.B. mdi:play-circle",
       tab_show_in_nav: "In Navigationsleiste anzeigen",
       player_show_queue: "Warteschlange anzeigen",
+      player_controls_position: "Steuerung im breiten Player",
+      player_controls_position_queue: "Unter der Warteschlange",
+      player_controls_position_art: "Unter dem Cover",
       library_favorites_only: "Nur Favoriten (aus: die ganze Bibliothek)",
       advanced_config: "Erweitert (YAML)",
       advanced_config_hint: "Zusätzliche Eigenschaften, die oben nicht abgedeckt sind, z.B. tap_action data/target",
@@ -1320,6 +1319,11 @@ const STYLES = `
   }
   .volume-row .ctrl-btn { width: 42px; height: 42px; flex-shrink: 0; }
   .volume-row .ctrl-btn svg { width: 22px; height: 22px; }
+  .vol-expand-btn[hidden] { display: none; }
+  .vol-expand-btn.active { color: var(--accent); }
+  /* ⋮ / tune: per-output volumes of the controlled group, under the card's slider */
+  .vol-detail { margin-top: 6px; padding: 6px 10px; border-radius: 10px; background: var(--bg2); border: 1px solid var(--border); }
+  .vol-detail[hidden] { display: none; }
   input[type=range] {
     flex: 1;
     -webkit-appearance: none;
@@ -1402,8 +1406,9 @@ const STYLES = `
   }
   .modal-title button { background: none; border: none; cursor: pointer; color: var(--text2); }
   .modal-title button svg { width: 18px; height: 18px; fill: currentColor; display: block; }
-  /* Output panel (switch / group / control) — over the player's art + controls */
+  /* Output panel (4.25.0: one list) — over the whole player tab, queue included */
   .player-panel { position: relative; }
+  .player-tab-body { position: relative; }
   .out-panel {
     position: absolute; inset: 0; z-index: 50;
     display: flex; flex-direction: column;
@@ -1413,56 +1418,78 @@ const STYLES = `
   .out-panel[hidden] { display: none; }
   .out-panel-floating { z-index: 100; border-radius: var(--radius); }
   .out-head { display: flex; align-items: center; gap: 8px; padding: 12px 12px 6px; flex-shrink: 0; }
-  .out-modes {
-    flex: 1; display: flex; gap: 2px; padding: 3px; border-radius: 10px;
-    background: var(--bg2); border: 1px solid var(--border);
-  }
-  .out-mode {
-    flex: 1; padding: 7px 6px; border: none; border-radius: 8px; cursor: pointer;
-    background: transparent; color: var(--text2); font-size: 13px; font-weight: 600;
-  }
-  .out-mode.active { background: var(--accent); color: var(--text-primary-on-accent, #fff); }
-  .out-close { background: none; border: none; cursor: pointer; color: var(--text2); padding: 6px; border-radius: 50%; }
+  .out-close { background: none; border: none; cursor: pointer; color: var(--text2); padding: 10px; border-radius: 50%; }
+  .out-close:hover, .out-close:active { background: color-mix(in srgb, var(--text) 10%, transparent); }
   .out-close svg { width: 20px; height: 20px; fill: currentColor; display: block; }
-  .out-hint { font-size: 12px; color: var(--text2); padding: 0 16px 6px; flex-shrink: 0; }
+  .out-title { flex: 1; min-width: 0; padding-left: 4px; font-size: 15px; font-weight: 700; color: var(--text); }
   .out-body { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; }
   .out-section-title {
     font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
     color: var(--text2); opacity: .75; padding: 12px 4px 6px;
   }
   .out-empty { font-size: 13px; color: var(--text2); padding: 8px 4px; }
-  .out-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-  .out-tile {
-    position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px;
-    padding: 12px 8px 10px; border-radius: 12px; cursor: pointer; text-align: center;
-    background: var(--bg2); border: 2px solid var(--border);
-    transition: border-color .15s, background .15s, opacity .15s;
-    -webkit-tap-highlight-color: transparent;
+  .out-head { border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .out-list { display: flex; flex-direction: column; gap: 2px; }
+  /* Row: [+ / −] [icon, name, state … radio] [⇥] — the three zones never depend on hover */
+  .out-row { position: relative; display: flex; align-items: center; gap: 2px; padding: 2px; border-radius: 12px; }
+  .out-row.ctl { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  .out-row.ctl::before { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 2px; background: var(--accent); }
+  .out-row.member .out-row-main { padding-left: 22px; }
+  .out-row.offline { opacity: .5; }
+  .out-grp, .out-take {
+    flex-shrink: 0; width: 44px; height: 44px; padding: 0; border: none; border-radius: 10px; background: none;
+    display: flex; align-items: center; justify-content: center; color: var(--text2);
   }
-  .out-tile:hover { background: color-mix(in srgb, var(--bg2) 85%, var(--text) 15%); }
-  .out-tile.sel { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg2)); }
-  .out-tile.disabled { opacity: .4; cursor: not-allowed; }
-  .out-tile.off .out-tile-icon { opacity: .55; }
-  .out-tile-icon { position: relative; width: 44px; height: 44px; display: flex; align-items: center; justify-content: center; }
-  .out-tile-icon ha-icon { --mdc-icon-size: 34px; color: var(--text); }
-  .out-tile.sel .out-tile-icon ha-icon, .out-tile.playing .out-tile-icon ha-icon { color: var(--accent); }
-  .out-tile-name {
-    width: 100%; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--text);
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    word-break: break-word;
+  button.out-grp, button.out-take { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  button.out-grp:disabled, button.out-take:disabled { cursor: not-allowed; opacity: .35; }
+  /* + / − drawn in CSS: a glyph never sits exactly in the middle of a circle */
+  .out-grp i { position: relative; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--accent); box-sizing: border-box; }
+  .out-grp i::before, .out-grp.add i::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 10px; height: 2px; border-radius: 1px;
+    background: var(--accent); transform: translate(-50%, -50%);
   }
-  .out-tile-sub {
-    width: 100%; box-sizing: border-box; font-size: 11px; color: var(--text2);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  .out-grp.add i::after { transform: translate(-50%, -50%) rotate(90deg); }
+  .out-grp.rem i { border-color: #f0a33a; }
+  .out-grp.rem i::before { background: #f0a33a; }
+  .out-grp.add:disabled i { border-color: var(--text2); }
+  .out-grp.add:disabled i::before, .out-grp.add:disabled i::after { background: var(--text2); }
+  .out-grp.add:not(:disabled):active i { background: var(--accent); }
+  .out-grp.add:not(:disabled):active i::before, .out-grp.add:not(:disabled):active i::after { background: var(--text-primary-on-accent, #fff); }
+  .out-grp.rem:active i { background: #f0a33a; }
+  .out-grp.rem:active i::before { background: #000; }
+  .out-grp.lead svg { width: 18px; height: 18px; fill: #f5b301; }
+  .out-take svg { width: 20px; height: 20px; fill: currentColor; }
+  button.out-take:not(:disabled):hover, button.out-take:not(:disabled):active { color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  .out-row-main {
+    flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 10px;
+    cursor: pointer; outline: none; -webkit-tap-highlight-color: transparent;
   }
-  .out-tile.sel .out-tile-sub { padding: 0 22px; }
-  .out-check {
-    position: absolute; bottom: 8px; right: 8px; width: 18px; height: 18px; border-radius: 50%;
-    background: var(--accent); display: flex; align-items: center; justify-content: center;
+  .out-row-main:active, .out-row-main:focus-visible { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .out-row-icon { position: relative; width: 30px; height: 30px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  .out-row-icon ha-icon { --mdc-icon-size: 24px; color: var(--text); }
+  .out-row.ctl .out-row-icon ha-icon { color: var(--accent); }
+  .out-row.off .out-row-icon { opacity: .55; }
+  .out-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  /* Too narrow for name + profile: the profile goes under the name rather than cutting it */
+  .out-row-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+  .out-row-name { min-width: 0; max-width: 100%; font-size: 14px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .out-tag {
+    flex-shrink: 0; padding: 1px 6px; border-radius: 6px; font-size: 9px; font-weight: 800; letter-spacing: .05em;
+    text-transform: uppercase; background: var(--accent); color: var(--text-primary-on-accent, #fff);
   }
-  .out-check svg { width: 13px; height: 13px; fill: var(--text-primary-on-accent, #fff); }
-  .out-crown { position: absolute; top: -4px; right: -6px; }
-  .out-crown svg { width: 16px; height: 16px; fill: #f5b301; }
+  .out-row-sub { display: flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .out-row-sub span { overflow: hidden; text-overflow: ellipsis; }
+  .out-row-sub svg { width: 13px; height: 13px; fill: currentColor; flex-shrink: 0; }
+  .out-row-sub.playing { color: var(--accent); }
+  /* Which group the card controls: one round marker per group, on its leader */
+  .out-radio { flex-shrink: 0; position: relative; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--text2); box-sizing: border-box; }
+  .out-radio.none { visibility: hidden; }
+  .out-radio.on { border-color: var(--accent); }
+  .out-radio.on::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--accent); }
+  .out-row-main .out-info, .out-row-main .out-power, .out-row-main .out-pin { position: static; flex-shrink: 0; width: 28px; height: 28px; }
+  .out-preset-edit { display: flex; gap: 8px; padding-top: 8px; }
+  .out-chip-save { color: var(--text2); }
+  .out-chip-save svg { fill: currentColor; }
   .out-eq { position: absolute; bottom: 0; right: -4px; display: flex; align-items: flex-end; gap: 1px; height: 12px; }
   .out-eq i { width: 3px; background: var(--accent); border-radius: 1px; animation: out-eq 1s ease-in-out infinite; }
   .out-eq i:nth-child(2) { animation-delay: .2s; }
@@ -1474,10 +1501,8 @@ const STYLES = `
     background: color-mix(in srgb, var(--text) 12%, transparent); color: var(--text2);
   }
   .out-info[hidden] { display: none; }
-  .out-info { top: 6px; right: 6px; }
-  .out-power { bottom: 6px; right: 6px; color: var(--accent); }
-  .out-tile .out-pin { top: 6px; left: 6px; opacity: .6; }
-  .out-tile.sel .out-power { right: 32px; }
+  .out-power { color: var(--accent); }
+  .out-pin { opacity: .6; }
   .out-pin.on { opacity: 1; color: var(--accent); background: color-mix(in srgb, var(--accent) 20%, transparent); }
   .out-info svg, .out-power svg, .out-pin svg { width: 14px; height: 14px; fill: currentColor; }
   .out-info-pop {
@@ -1489,43 +1514,49 @@ const STYLES = `
   .out-info-title { font-size: 13px; font-weight: 700; color: var(--text); margin-bottom: 6px; word-break: break-word; }
   .out-info-row { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
   .out-info-row span:last-child { color: var(--text); text-align: right; word-break: break-all; }
-  .out-source {
-    display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
-    background: color-mix(in srgb, var(--accent) 10%, var(--bg2)); border: 1px solid var(--border);
-  }
-  .out-source-icons { display: flex; }
-  .out-source-icons ha-icon { --mdc-icon-size: 26px; color: var(--accent); margin-right: -6px; }
-  .out-source-text { flex: 1; min-width: 0; }
-  .out-source-names { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .out-source-np { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .out-presets { display: flex; flex-wrap: wrap; gap: 6px; }
   .out-chip {
     display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 16px; cursor: pointer;
     background: var(--bg2); border: 1px solid var(--border); font-size: 12px; font-weight: 600;
   }
   .out-chip svg { width: 14px; height: 14px; fill: #f5b301; }
-  .out-profile ha-icon { --mdc-icon-size: 15px; color: var(--text2); }
-  .out-profile.sel { background: var(--accent); border-color: var(--accent); color: var(--text-primary-on-accent, #fff); }
-  .out-profile.sel ha-icon { color: inherit; }
-  .out-profile.down { opacity: .6; }
+  /* "- Profile XYZ ▾" on a group leader's row: a pill with a chevron, so it reads as something to tap */
+  .out-row-prof { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+  .out-row-sep { flex-shrink: 0; color: var(--text2); font-size: 13px; }
+  .out-profile-btn {
+    flex-shrink: 1; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 1px;
+    padding: 2px 3px 2px 8px; border-radius: 10px; cursor: pointer; -webkit-tap-highlight-color: transparent;
+    border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 8%, transparent);
+    color: var(--text); font-size: 12px; font-weight: 600;
+  }
+  .out-profile-btn span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .out-profile-btn svg { width: 16px; height: 16px; flex-shrink: 0; fill: currentColor; }
+  .out-profile-btn:hover, .out-profile-btn:active { border-color: var(--accent); }
+  .out-pop-item {
+    width: 100%; display: flex; align-items: center; gap: 6px; padding: 9px 6px; border: none; border-radius: 8px;
+    background: none; color: var(--text); font-size: 13px; text-align: left; cursor: pointer;
+  }
+  .out-pop-item:hover, .out-pop-item:active { background: color-mix(in srgb, var(--text) 8%, transparent); }
+  .out-pop-item.sel { color: var(--accent); font-weight: 700; }
+  .out-pop-item.down { opacity: .6; }
+  .out-pop-check { width: 16px; height: 16px; flex-shrink: 0; }
+  .out-pop-check svg { width: 16px; height: 16px; fill: currentColor; display: block; }
   .out-chip-del { background: none; border: none; padding: 0 0 0 2px; cursor: pointer; display: flex; }
   .out-chip-del svg { width: 13px; height: 13px; fill: var(--text2); }
-  .out-link { background: none; border: none; color: var(--accent); font-size: 12px; cursor: pointer; padding: 10px 4px 0; }
   .out-volumes { display: flex; flex-direction: column; gap: 4px; }
   .out-vol-row {
     display: grid; grid-template-columns: minmax(70px, 30%) 28px 1fr 36px; grid-template-areas: "name mute range pct";
     align-items: center; gap: 6px;
   }
   .out-vol-name { grid-area: name; }
-  .out-vol-icon, .out-mute { grid-area: mute; }
+  .out-mute { grid-area: mute; }
   .out-vol-row input[type=range] { grid-area: range; }
   .out-vol-pct { grid-area: pct; }
   .out-vol-step { display: none; }
-  .out-vol-row.group .out-vol-name { font-weight: 700; color: var(--text); }
   .out-vol-name { font-size: 12px; color: var(--text2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .out-vol-icon, .out-mute { display: flex; align-items: center; justify-content: center; background: none; border: none; color: var(--text2); cursor: pointer; padding: 0; }
+  .out-mute { display: flex; align-items: center; justify-content: center; background: none; border: none; color: var(--text2); cursor: pointer; padding: 0; }
   .out-mute.on { color: var(--accent); }
-  .out-vol-icon svg, .out-mute svg { width: 18px; height: 18px; fill: currentColor; }
+  .out-mute svg { width: 18px; height: 18px; fill: currentColor; }
   .out-vol-row input[type=range] {
     width: 100%; -webkit-appearance: none; height: 4px; border-radius: 2px;
     background: color-mix(in srgb, var(--text) 25%, transparent); outline: none; cursor: pointer; touch-action: none;
@@ -1533,29 +1564,12 @@ const STYLES = `
   .out-vol-row input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); }
   .out-vol-row input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); border: none; }
   .out-vol-pct { font-size: 11px; color: var(--text2); text-align: right; }
-  .out-sessions { display: flex; flex-direction: column; gap: 6px; }
-  .out-session {
-    position: relative; display: flex; align-items: center; gap: 10px; padding: 8px 40px 8px 8px; border-radius: 12px;
-    background: var(--bg2); border: 2px solid var(--border); cursor: pointer;
-  }
-  .out-session.active { border-color: var(--accent); }
-  .out-session-art { width: 44px; height: 44px; border-radius: 8px; overflow: hidden; flex-shrink: 0; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--text) 8%, transparent); }
-  .out-session-art img { width: 100%; height: 100%; object-fit: cover; }
-  .out-session-art ha-icon { --mdc-icon-size: 26px; color: var(--accent); }
-  .out-session-text { flex: 1; min-width: 0; }
-  .out-session-names { font-size: 14px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .out-session-np { display: flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text2); min-width: 0; }
-  .out-session-np svg { width: 14px; height: 14px; fill: currentColor; flex-shrink: 0; }
-  .out-session-np span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .out-session .out-pin { top: 50%; right: 8px; transform: translateY(-50%); }
-  .out-foot { display: flex; gap: 8px; padding: 10px 12px 12px; border-top: 1px solid var(--border); flex-shrink: 0; }
   .out-primary, .out-secondary {
     flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
     padding: 10px 12px; border-radius: 10px; font-size: 13px; font-weight: 700; cursor: pointer;
   }
   .out-primary { background: var(--accent); color: var(--text-primary-on-accent, #fff); border: none; }
   .out-secondary { background: var(--bg2); color: var(--text); border: 1px solid var(--border); }
-  .out-secondary.danger { color: #ff6b6b; }
   .out-secondary svg { width: 16px; height: 16px; fill: #f5b301; }
   .out-primary:disabled, .out-secondary:disabled { opacity: .45; cursor: default; }
   .out-preset-input {
@@ -2290,8 +2304,34 @@ const STYLES = `
       justify-content: center;
       border-top: none;
     }
-    /* Output panel over the right column only: the cover stays in view. */
-    .card-root:not(.mml-mobile) .out-panel { grid-column: 2; grid-row: 1 / 3; }
+    /* Output panel over the whole player tab (4.25.0): as much room as possible for the list. */
+    .card-root:not(.mml-mobile) .out-panel { grid-column: 1 / -1; grid-row: 1 / -1; }
+
+    /* controls_position: art (4.24.0): cover with the controls under it on the left,
+       the queue over the whole height on the right. */
+    .card-root:not(.mml-mobile) .player-tab-body.controls-art { grid-template-rows: minmax(0, 1fr) auto; }
+    .card-root:not(.mml-mobile) .player-tab-body.controls-art .player-art-section {
+      grid-row: 1;
+      position: static;
+      align-self: stretch;
+      height: auto;
+      min-height: 160px;
+    }
+    .card-root:not(.mml-mobile) .player-tab-body.controls-art .player-controls-section,
+    .card-root:not(.mml-mobile) .player-tab-body.controls-art:not(:has(> .queue-section:not([style*="none"]))) .player-controls-section {
+      grid-column: 1; grid-row: 2;
+      justify-self: center;
+      justify-content: flex-start;
+      width: 100%;
+      max-width: 640px;
+      box-sizing: border-box;
+      border-left: none;
+      border-top: none;
+      padding: 4px 24px 18px;
+    }
+    .card-root:not(.mml-mobile) .player-tab-body.controls-art .queue-section { grid-row: 1 / 3; }
+    /* No queue: the cover column takes the whole width, output panel over it. */
+    .card-root:not(.mml-mobile) .player-tab-body.controls-art:not(:has(> .queue-section:not([style*="none"]))) { grid-template-columns: minmax(0, 1fr); }
   }
   /* Stacked player too short for a useful cover: no cover, the controls get the room. */
   @container mml-main (max-height: 400px) {
@@ -2397,6 +2437,10 @@ const STYLES = `
     pointer-events: none; max-width: 90%; text-align: center;
   }
   .mml-toast.visible { opacity: 1; }
+  .mml-toast.info { background: #323a44; }
+  .mml-toast.has-action { display: flex; align-items: center; gap: 16px; white-space: nowrap; }
+  .mml-toast.has-action.visible { pointer-events: auto; }
+  .mml-toast-btn { background: none; border: none; color: var(--accent); font-weight: 800; font-size: 13px; cursor: pointer; padding: 4px 0; }
 
   .mml-connection-banner {
     display: flex; align-items: center; gap: 10px;
@@ -2483,8 +2527,8 @@ const STYLES = `
   }
   .mml-mobile .out-vol-name { font-size: 13px; }
   .mml-mobile .out-vol-pct { font-size: 13px; }
-  .mml-mobile .out-vol-icon, .mml-mobile .out-mute { width: 40px; height: 36px; }
-  .mml-mobile .out-vol-icon svg, .mml-mobile .out-mute svg { width: 20px; height: 20px; }
+  .mml-mobile .out-mute { width: 40px; height: 36px; }
+  .mml-mobile .out-mute svg { width: 20px; height: 20px; }
   .mml-mobile .out-vol-row input[type=range] { height: 6px; border-radius: 3px; margin: 0; }
   .mml-mobile .out-vol-row input[type=range]::-webkit-slider-thumb { width: 24px; height: 24px; }
   .mml-mobile .out-vol-row input[type=range]::-moz-range-thumb { width: 24px; height: 24px; }
@@ -2745,6 +2789,8 @@ function _buildResolvedTabsRaw(config) {
       }
       if (type === "player") {
         tab.show_queue = t.show_queue !== false;
+        // 4.24.0: wide player, controls under the queue (default) or under the cover.
+        tab.controls_position = t.controls_position === "art" ? "art" : "queue";
       }
       // Library tab: favorites only (default, as since 4.2.0) or the whole MA library.
       if (type === "library") {
@@ -2838,11 +2884,8 @@ class MyMusicLibraryCard extends HTMLElement {
     this._outputsSig = null;
     this._presets = [];            // favorite groups (server-side)
     this._outputPanelOpen = false;
-    this._outputMode = "switch";   // switch | group | control
-    this._defaultOutputMode = "switch"; // mode the panel opens on (HA option default_output_mode)
-    this._switchSel = new Set();   // switch mode: selected destinations, first = new leader
-    this._showOffline = false;
     this._presetEditing = false;
+    this._volDetailOpen = false;   // ⋮ next to the card's volume: one slider per output of the group
     this._outDragging = false;
     this._excludedPlayers = [];    // entity_ids hidden from the device picker (HA options)
     this._allowedPlayers = null;   // Set of entity_ids this HA user's MA account may see (profiles), null = all
@@ -3141,7 +3184,6 @@ class MyMusicLibraryCard extends HTMLElement {
         this._maUrl = cfg.ma_url.replace(/\/$/, "");
       }
       this._profileDefaultPlayer = fixed?.default_player || cfg?.default_player || null;
-      if (["switch", "group", "control"].includes(cfg?.default_output_mode)) this._defaultOutputMode = cfg.default_output_mode;
       if (Array.isArray(cfg?.excluded_players) || cfg?.allowed_players !== undefined) {
         this._excludedPlayers = Array.isArray(cfg?.excluded_players) ? cfg.excluded_players : this._excludedPlayers;
         this._allowedPlayers = Array.isArray(cfg?.allowed_players) ? new Set(cfg.allowed_players) : null;
@@ -3435,9 +3477,10 @@ class MyMusicLibraryCard extends HTMLElement {
 
   _renderPlayerTab(tabDef) {
     const showQueue = tabDef?.show_queue !== false;
+    const controlsArt = tabDef?.controls_position === "art";
     return `
       <div class="tab-panel player-tab" data-panel="${this._esc(this._firstTabId("player") || "player")}">
-        <div class="player-tab-body">
+        <div class="player-tab-body${controlsArt ? " controls-art" : ""}">
           <div class="player-panel">
             <div class="player-main">
             <div class="player-art-section">
@@ -3469,7 +3512,9 @@ class MyMusicLibraryCard extends HTMLElement {
               <div class="volume-row">
                 <button class="ctrl-btn" id="btn-mute" title="${this._t("btns.mute")}">${ICONS.volumeHigh}</button>
                 <input type="range" id="volume-slider" min="0" max="100" value="50">
+                <button class="ctrl-btn vol-expand-btn" id="btn-vol-expand" title="${this._t("outputs.group_volumes")}" hidden>${ICONS.tune}</button>
               </div>
+              <div class="vol-detail" id="vol-detail" hidden></div>
               <div class="device-row" id="device-row" title="${this._t("outputs.open")}"${this._config.show_device_select === false ? ' style="display:none"' : ''}>
                 <span class="device-icon" id="device-icon-wrap"></span>
                 <span class="device-name" id="device-name">${this._t("player.no_player")}</span>
@@ -3477,8 +3522,8 @@ class MyMusicLibraryCard extends HTMLElement {
               </div>
             </div>
             </div>
-            <div class="out-panel" id="out-panel" hidden></div>
           </div>
+          <div class="out-panel" id="out-panel" hidden></div>
           ${showQueue ? `
           <div class="queue-backdrop ${this._isMobile && this._queueVisible ? "open" : ""}" id="queue-backdrop"></div>
           <div class="queue-section ${this._isMobile && this._queueVisible ? "mml-queue-open" : ""}" id="queue-section" style="${!this._isMobile && !this._queueVisible ? "display:none" : ""}">
@@ -3751,6 +3796,10 @@ class MyMusicLibraryCard extends HTMLElement {
 
       // Volume — send command only on release (pointerup), not during drag
       this._bindVolumeSlider(card.querySelector("#volume-slider"));
+      card.querySelector("#btn-vol-expand")?.addEventListener("click", () => {
+        this._volDetailOpen = !this._volDetailOpen;
+        this._updateVolumeDetail(card);
+      });
 
       // Progress bar — seek on release only (covers both tap and drag)
       this._bindSeekBar(card.querySelector("#progress-bar"), card.querySelector("#progress-fill"), card.querySelector("#pos-time"));
@@ -4397,11 +4446,14 @@ class MyMusicLibraryCard extends HTMLElement {
     }
 
     // Volume — skip update while user is dragging to prevent snap-back (main + any mini bar)
+    // (a group: the average of its outputs, which MA's group volume moves)
     if (attr.volume_level !== undefined && !this._volumeDragging) {
+      const volume = this._cardVolume();
       card.querySelectorAll("#volume-slider, .mini-volume-slider").forEach(sl => {
-        sl.value = Math.round(attr.volume_level * 100);
+        sl.value = volume;
       });
     }
+    this._updateVolumeDetail(card);
 
     // Mute (main + any mini bar)
     card.querySelectorAll("#btn-mute, .mini-ctrl-mute").forEach(btn => {
@@ -4538,7 +4590,7 @@ class MyMusicLibraryCard extends HTMLElement {
     const endVolDrag = (e) => {
       if (!this._volumeDragging) return;
       this._volumeDragging = false;
-      this._callService("volume_set", { volume_level: parseInt(e.target.value) / 100 });
+      this._setCardVolume(parseInt(e.target.value));
     };
     slider.addEventListener("pointerup", endVolDrag);
     slider.addEventListener("pointercancel", () => { this._volumeDragging = false; });
@@ -4762,8 +4814,15 @@ class MyMusicLibraryCard extends HTMLElement {
       return fixed.id === this._ownProfileId ? null : fixed.id;
     }
     if (!this._switchProfiles || !this._activePlayer) return null;
-    const id = this._outputProfiles[this._activePlayer];
-    return id && id !== this._ownProfileId && this._switchProfiles.some(p => p.id === id) ? id : null;
+    const id = this._outputProfileId(this._activePlayer);
+    return id && id !== this._ownProfileId ? id : null;
+  }
+
+  /* Profile used on an output (profiles that may switch users): its own choice on this device, else its
+     group leader's (a group plays under its leader's profile), else the user's own default profile. */
+  _outputProfileId(eid) {
+    const valid = (id) => (id && this._switchProfiles?.some(p => p.id === id) ? id : null);
+    return valid(this._outputProfiles[eid]) || valid(this._outputProfiles[this._groupLeaderOf(eid)]) || this._ownProfileId;
   }
 
   _identityName(id = this._identity) {
@@ -4798,20 +4857,6 @@ class MyMusicLibraryCard extends HTMLElement {
     for (const st of Object.values(this._libTabState)) st.browseStack = [];
     // Re-reads the providers, then reloads the library, browse and discovery tabs already loaded.
     this._fetchProviders();
-  }
-
-  _renderProfilePicker() {
-    if (!this._switchProfiles || !this._activePlayer) return "";
-    const current = this._identity || this._ownProfileId;
-    const name = this._outputName(this._activePlayer);
-    return `
-      <div class="out-section-title">${this._t("outputs.listen_as")}</div>
-      <div class="out-presets out-profiles" title="${this._esc(this._tf("outputs.listen_as_hint", { name }))}">
-        ${this._switchProfiles.map(p => `
-          <span class="out-chip out-profile${p.id === current ? " sel" : ""}${p.connected ? "" : " down"}" data-profile="${this._esc(p.id)}">
-            <ha-icon icon="mdi:account"></ha-icon><span>${this._esc(p.name)}${p.connected ? "" : ` (${this._t("outputs.profile_down")})`}</span>
-          </span>`).join("")}
-      </div>`;
   }
 
   /* ── Output row (player tab + mini player bar) ── */
@@ -4850,14 +4895,15 @@ class MyMusicLibraryCard extends HTMLElement {
     });
   }
 
-  /* ── Output panel ── */
-  _openOutputPanel(card, mode) {
+  /* ── Output panel (4.25.0): one list, three actions per row ──
+     + / −  : the output joins / leaves the group the card controls (POST set_members, at once)
+     name   : the card controls this output — a member's whole group (no other change in the house)
+     ⇥      : the controlled music moves to this output alone (POST transfer), then the card controls it */
+  _openOutputPanel(card) {
     if (!card.querySelector("#out-panel")) return;
     const playerId = this._firstTabId("player");
     if (playerId && card.querySelector(`.tab-panel[data-panel="${playerId}"]`) && this._tab !== playerId) this._setActiveTab(playerId, card);
     this._outputPanelOpen = true;
-    this._outputMode = mode || this._defaultOutputMode;
-    this._switchSel = new Set();
     this._presetEditing = false;
     card.querySelector("#out-panel").hidden = false;
     this._renderOutputPanel(card);
@@ -4878,28 +4924,26 @@ class MyMusicLibraryCard extends HTMLElement {
     const states = this._hass?.states || {};
     return this._panelOutputIds({ includeOffline: true, includeOthers: true }).map(id => {
       const a = states[id]?.attributes || {};
-      return [id, states[id]?.state, a.volume_level, a.is_volume_muted, a.media_title, a.entity_picture, (a.group_members || []).join(",")].join("~");
+      return [id, states[id]?.state, a.media_title, a.media_artist, (a.group_members || []).join(",")].join("~");
     }).join("|") + `#${this._activePlayer}`;
   }
 
   _renderOutputPanel(card) {
     const panel = card?.querySelector("#out-panel");
     if (!panel || !this._outputPanelOpen) return;
-    const mode = this._outputMode;
     const scroll = panel.querySelector(".out-body")?.scrollTop || 0;
-    const body = mode === "group" ? this._renderOutGroup() : mode === "control" ? this._renderOutControl() : this._renderOutSwitch();
+    // Keep a group name being typed: a re-render would drop it.
+    const typing = panel.querySelector(".out-preset-input")?.value;
     panel.innerHTML = `
       <div class="out-head">
-        <div class="out-modes" role="tablist">
-          ${["switch", "group", "control"].map(m => `<button type="button" role="tab" class="out-mode${m === mode ? " active" : ""}" data-mode="${m}">${this._t(`outputs.mode_${m}`)}</button>`).join("")}
-        </div>
+        <div class="out-title">${this._t("outputs.open")}</div>
         <button type="button" class="out-close" title="${this._t("outputs.close")}">${ICONS.close}</button>
       </div>
-      <div class="out-hint">${this._t(`outputs.hint_${mode}`)}</div>
-      <div class="out-body">${this._renderProfilePicker()}${body}</div>
-      ${this._renderOutFooter(mode)}
+      <div class="out-body">${this._renderOutList()}${this._renderPresetChips()}</div>
       <div class="out-info-pop" hidden></div>`;
     panel.querySelector(".out-body").scrollTop = scroll;
+    const input = panel.querySelector(".out-preset-input");
+    if (input && typing) input.value = typing;
     this._outPanelSig = this._outputPanelSignature();
     if (!panel._mmlBound) {
       panel._mmlBound = true;
@@ -4908,218 +4952,166 @@ class MyMusicLibraryCard extends HTMLElement {
     requestAnimationFrame(() => this._markTruncatedNames(panel));
   }
 
-  /* The "i" button shows on tiles whose name is cut, or differs from the full name. */
+  /* The "i" button shows on rows whose name is cut, or differs from the full name. */
   _markTruncatedNames(panel) {
-    panel.querySelectorAll(".out-tile").forEach(tile => {
-      const nameEl = tile.querySelector(".out-tile-name");
-      const btn = tile.querySelector(".out-info");
+    panel.querySelectorAll(".out-row").forEach(row => {
+      const nameEl = row.querySelector(".out-row-name");
+      const btn = row.querySelector(".out-info");
       if (!nameEl || !btn) return;
-      const cut = nameEl.scrollHeight > nameEl.clientHeight + 1 || nameEl.scrollWidth > nameEl.clientWidth + 1;
+      const cut = nameEl.scrollWidth > nameEl.clientWidth + 1;
       if (cut || nameEl.textContent !== nameEl.dataset.full) btn.hidden = false;
     });
   }
 
-  _renderOutTile(eid, { selected = false, disabled = false, reason = "", sub = "", action = "", extra = "" } = {}) {
+  _isActiveState(eid) {
+    return ["playing", "paused"].includes(this._hass?.states[eid]?.state);
+  }
+
+  /* Groups of the list, each one [leader, ...members]: the group the card controls, groups playing
+     or paused elsewhere, the others; then other HA players (show_other_players). Offline outputs
+     are left out, except the controlled one. */
+  _outputSections() {
+    const ids = this._panelOutputIds();
+    const ctl = this._activePlayer ? this._groupLeaderOf(this._activePlayer) : null;
+    // A member whose leader the panel doesn't offer stands on its own.
+    const leaders = ids.filter(id => { const l = this._groupLeaderOf(id); return l === id || !ids.includes(l); });
+    const group = (l) => [l, ...this._groupMembersOf(l).filter(m => m !== l && ids.includes(m))];
+    const own = !ctl ? [] : ids.includes(ctl) ? group(ctl) : this._hass?.states[ctl] ? [ctl] : [];
+    const rest = leaders.filter(l => l !== ctl);
+    const others = this._config.show_other_players
+      ? this._panelOutputIds({ includeOthers: true }).filter(id => !this._hass.states[id].attributes?.mass_player_id && id !== ctl)
+      : [];
+    return {
+      ctl,
+      own,
+      elsewhere: rest.filter(l => this._isActiveState(l)).map(group),
+      idle: rest.filter(l => !this._isActiveState(l)).map(group),
+      others: others.map(id => [id]),
+    };
+  }
+
+  _renderOutList() {
+    const s = this._outputSections();
+    if (!s.own.length && !s.elsewhere.length && !s.idle.length && !s.others.length) {
+      return `<div class="empty-state"><p>${this._t("outputs.no_outputs")}</p></div>`;
+    }
+    const rows = (groups) => groups.map(g => g.map((id, i) => this._renderOutRow(id, s.ctl, i > 0)).join("")).join("");
+    const section = (key, groups) => (groups.length
+      ? `<div class="out-section-title">${this._t(`outputs.${key}`)}</div>${rows(groups)}` : "");
+    return `<div class="out-list">${section("you_control", s.own.length ? [s.own] : [])}${section("playing_elsewhere", s.elsewhere)}${section("available", s.idle)}${section("other_players", s.others)}</div>`;
+  }
+
+  _renderOutRow(eid, ctl, isMember = false) {
     const st = this._hass?.states[eid];
     const info = this._outputInfo(eid);
+    const isMa = !!st?.attributes?.mass_player_id;
+    const ctlMa = !!(ctl && this._hass?.states[ctl]?.attributes?.mass_player_id);
     const offline = !st || st.state === "unavailable" || info?.available === false;
     const off = !offline && (st.state === "off" || info?.powered === false);
     const playing = st?.state === "playing";
+    const leader = this._groupLeaderOf(eid);
+    const isCtl = eid === ctl;
+    const inCtl = !!ctl && leader === ctl;
     const name = this._outputName(eid);
     const full = this._outputFullName(eid);
-    const isLeader = (info?.members || []).length > 0;
-    const cls = ["out-tile", selected && "sel", (disabled || offline) && "disabled", playing && "playing", off && "off"].filter(Boolean).join(" ");
+    const esc = (v) => this._esc(v);
+
+    // + / − (a crown on the controlled group's leader)
+    let grp = `<span class="out-grp"></span>`;
+    if (isCtl) {
+      if (this._groupMembersOf(eid).length) grp = `<span class="out-grp lead" title="${this._t("outputs.leader")}">${ICONS.crown}</span>`;
+    } else if (isMa && ctlMa && !offline) {
+      if (inCtl) {
+        grp = `<button type="button" class="out-grp rem" data-group-rem="${esc(eid)}" title="${this._t("outputs.remove_from_group")}"><i></i></button>`;
+      } else if (this._canGroup(ctl, eid)) {
+        grp = `<button type="button" class="out-grp add" data-group-add="${esc(eid)}" title="${this._t("outputs.add_to_group")}"><i></i></button>`;
+      } else {
+        grp = `<button type="button" class="out-grp add" disabled title="${esc(this._tf("outputs.cannot_group", { name: this._outputName(ctl) }))}"><i></i></button>`;
+      }
+    }
+
+    // Subtitle: what it plays, else its place in a group, else its state
+    const attr = st?.attributes || {};
+    let sub = esc(this._stateLabel(eid));
+    let subCls = "";
+    if (!offline && leader !== eid) {
+      sub = esc(inCtl ? this._t("outputs.in_group") : this._tf("outputs.member_of", { name: this._outputName(leader) }));
+    } else if (!offline && this._isActiveState(eid) && attr.media_title) {
+      sub = `${playing ? ICONS.play : ICONS.pause}<span>${esc(attr.media_title)}${attr.media_artist ? ` — ${esc(attr.media_artist)}` : ""}</span>`;
+      subCls = playing ? " playing" : "";
+    } else if (ctlMa && isMa && !isCtl && !inCtl && !offline && !this._canGroup(ctl, eid)) {
+      sub = esc(this._tf("outputs.cannot_group", { name: this._outputName(ctl) }));
+    }
+
+    // ⇥ : the controlled music moves here (only when it plays or is paused)
+    let take = `<span class="out-take"></span>`;
+    if (isMa && ctlMa && !isCtl && !offline) {
+      const can = this._isActiveState(ctl);
+      take = `<button type="button" class="out-take" data-take="${esc(eid)}" title="${this._t(can ? "outputs.take_here" : "outputs.nothing_to_take")}"${can ? "" : " disabled"}>${ICONS.moveTo}</button>`;
+    }
+
+    const pinned = this._loadPref("mml_default_player") === eid;
+    const pin = (isCtl || pinned) && isMa
+      ? `<button type="button" class="out-pin${pinned ? " on" : ""}" data-pin="${esc(eid)}" title="${this._t(pinned ? "outputs.unpin" : "outputs.pin")}">${ICONS.pin}</button>` : "";
+    const power = off && info?.can_power
+      ? `<button type="button" class="out-power" data-power="${esc(eid)}" title="${this._t("outputs.power_on")}">${ICONS.power}</button>` : "";
+    // The round marker says which group the card controls: one per group, on its leader.
+    const radio = `<span class="out-radio${leader === eid ? "" : " none"}${isCtl ? " on" : ""}"></span>`;
+    // "- Profile XYZ ▾" next to a group leader: the account its group plays under (tap: change it)
+    let profile = "";
+    if (this._switchProfiles && isMa && leader === eid && !offline) {
+      const pid = this._outputProfileId(eid);
+      const pname = this._switchProfiles.find(p => p.id === pid)?.name || "";
+      profile = `<span class="out-row-prof"><span class="out-row-sep">-</span><button type="button" class="out-profile-btn" data-profile-for="${esc(eid)}" title="${esc(this._tf("outputs.change_profile", { name: this._outputName(eid) }))}"><span>${esc(this._tf("outputs.profile_label", { name: pname }))}</span>${ICONS.chevronDown}</button></span>`;
+    }
+    const target = this._groupLeaderOf(eid);
+    const groupNames = [target, ...this._groupMembersOf(target)].map(id => this._outputName(id)).join(" + ");
+    const cls = ["out-row", (isCtl || inCtl) && "ctl", isMember && "member", off && "off", offline && "offline"].filter(Boolean).join(" ");
     return `
-      <div class="${cls}" data-eid="${this._esc(eid)}" data-action="${action}" title="${this._esc(reason || full)}"${disabled || offline ? ' aria-disabled="true"' : ""}>
-        <div class="out-tile-icon">
-          <ha-icon icon="${this._esc(this._outputIcon(eid))}"></ha-icon>
-          ${playing ? `<span class="out-eq"><i></i><i></i><i></i></span>` : ""}
-          ${isLeader ? `<span class="out-crown" title="${this._t("outputs.leader")}">${ICONS.crown}</span>` : ""}
+      <div class="${cls}" data-eid="${esc(eid)}">
+        ${grp}
+        <div class="out-row-main" data-control="${esc(eid)}" role="button" tabindex="0" title="${esc(isCtl || inCtl ? full : this._tf("outputs.control_this", { name: groupNames }))}">
+          <span class="out-row-icon">
+            <ha-icon icon="${esc(this._outputIcon(eid))}"></ha-icon>
+            ${playing ? `<span class="out-eq"><i></i><i></i><i></i></span>` : ""}
+          </span>
+          <span class="out-row-text">
+            <span class="out-row-line">
+              <span class="out-row-name" data-full="${esc(full)}">${esc(name)}</span>
+              ${isCtl ? `<span class="out-tag">${this._t("outputs.controlled")}</span>` : ""}
+              ${profile}
+            </span>
+            <span class="out-row-sub${subCls}">${sub}</span>
+          </span>
+          <button type="button" class="out-info" data-info="${esc(eid)}" title="${this._t("outputs.details")}" hidden>${ICONS.info}</button>
+          ${power}${pin}
+          ${radio}
         </div>
-        <div class="out-tile-name" data-full="${this._esc(full)}">${this._esc(name)}</div>
-        <div class="out-tile-sub">${this._esc(reason || sub || this._stateLabel(eid))}</div>
-        ${selected ? `<span class="out-check">${ICONS.check}</span>` : ""}
-        <button type="button" class="out-info" data-info="${this._esc(eid)}" title="${this._t("outputs.details")}" hidden>${ICONS.info}</button>
-        ${off && info?.can_power ? `<button type="button" class="out-power" data-power="${this._esc(eid)}" title="${this._t("outputs.power_on")}">${ICONS.power}</button>` : ""}
-        ${extra}
+        ${take}
       </div>`;
   }
 
-  _renderPresetChips(mode) {
-    if (!this._presets?.length) return "";
+  /* Favorite groups: tap = that group plays the controlled music (see _applyPreset). */
+  _renderPresetChips() {
+    const ctl = this._activePlayer ? this._groupLeaderOf(this._activePlayer) : null;
+    const canSave = !!(ctl && this._groupMembersOf(ctl).length);
+    if (!this._presets?.length && !canSave) return "";
+    const chips = (this._presets || []).map(p => `
+      <span class="out-chip" data-preset="${this._esc(p.id)}" title="${this._esc([p.leader, ...p.members].map(id => this._outputName(id)).join(" + "))}">
+        ${ICONS.star}<span>${this._esc(p.name)}</span>
+        <button type="button" class="out-chip-del" data-del-preset="${this._esc(p.id)}" title="${this._t("outputs.delete_preset")}">${ICONS.close}</button>
+      </span>`).join("");
+    const save = this._presetEditing
+      ? `<div class="out-preset-edit">
+          <input type="text" class="out-preset-input" maxlength="40" placeholder="${this._t("outputs.preset_name")}">
+          <button type="button" class="out-primary" data-save-preset>${this._t("outputs.save")}</button>
+          <button type="button" class="out-secondary" data-cancel-preset>${this._t("outputs.cancel")}</button>
+        </div>`
+      : canSave ? `<button type="button" class="out-chip out-chip-save" data-edit-preset>${ICONS.plus}<span>${this._t("outputs.save_preset")}</span></button>` : "";
     return `
       <div class="out-section-title">${this._t("outputs.presets")}</div>
-      <div class="out-presets">
-        ${this._presets.map(p => `
-          <span class="out-chip" data-preset="${this._esc(p.id)}" title="${this._esc([p.leader, ...p.members].map(id => this._outputName(id)).join(" + "))}">
-            ${ICONS.star}<span>${this._esc(p.name)}</span>
-            ${mode === "group" ? `<button type="button" class="out-chip-del" data-del-preset="${this._esc(p.id)}" title="${this._t("outputs.delete_preset")}">${ICONS.close}</button>` : ""}
-          </span>`).join("")}
-      </div>`;
-  }
-
-  _renderOfflineToggle() {
-    const offline = this._panelOutputIds({ includeOffline: true }).filter(id => this._hass.states[id]?.state === "unavailable");
-    if (!offline.length) return "";
-    return `<button type="button" class="out-link" data-toggle-offline>${this._showOffline ? this._t("outputs.hide_offline") : this._tf("outputs.show_offline", { n: offline.length })}</button>`;
-  }
-
-  _renderOutSwitch() {
-    const src = this._activePlayer;
-    if (!src) return `<div class="empty-state"><p>${this._t("outputs.no_outputs")}</p></div>`;
-    const leader = this._groupLeaderOf(src);
-    const group = [leader, ...this._groupMembersOf(leader)];
-    const attr = this._hass?.states[leader]?.attributes || {};
-    const nowPlaying = attr.media_title
-      ? `${attr.media_title}${attr.media_artist ? ` — ${attr.media_artist}` : ""}`
-      : this._t("outputs.nothing");
-    const anchor = [...this._switchSel][0];
-    const tiles = this._panelOutputIds({ includeOffline: this._showOffline }).map(eid => {
-      const blocked = anchor && eid !== anchor && !this._canGroup(anchor, eid);
-      return this._renderOutTile(eid, {
-        selected: this._switchSel.has(eid),
-        disabled: blocked,
-        reason: blocked ? this._tf("outputs.cannot_group", { name: this._outputName(anchor) }) : "",
-        sub: group.includes(eid) ? this._t("outputs.current") : "",
-        action: "switch-toggle",
-      });
-    }).join("");
-    return `
-      <div class="out-section-title">${this._t("outputs.source")}</div>
-      <div class="out-source">
-        <div class="out-source-icons">${group.map(id => `<ha-icon icon="${this._esc(this._outputIcon(id))}"></ha-icon>`).join("")}</div>
-        <div class="out-source-text">
-          <div class="out-source-names">${this._esc(group.map(id => this._outputName(id)).join(" + "))}</div>
-          <div class="out-source-np">${this._esc(nowPlaying)}</div>
-        </div>
-      </div>
-      ${this._renderPresetChips("switch")}
-      <div class="out-section-title">${this._t("outputs.to")}</div>
-      <div class="out-grid">${tiles}</div>
-      ${this._renderOfflineToggle()}`;
-  }
-
-  _renderOutGroup() {
-    if (!this._activePlayer) return `<div class="empty-state"><p>${this._t("outputs.no_outputs")}</p></div>`;
-    const leader = this._groupLeaderOf(this._activePlayer);
-    const members = this._groupMembersOf(leader);
-    const tiles = this._panelOutputIds({ includeOffline: this._showOffline }).filter(id => id !== leader).map(eid => {
-      const inGroup = members.includes(eid);
-      const canJoin = inGroup || this._canGroup(leader, eid);
-      const otherLeader = this._outputInfo(eid)?.leader;
-      return this._renderOutTile(eid, {
-        selected: inGroup,
-        disabled: !canJoin,
-        reason: canJoin ? "" : this._tf("outputs.cannot_group", { name: this._outputName(leader) }),
-        sub: inGroup ? this._t("outputs.in_group")
-          : otherLeader && otherLeader !== leader ? this._tf("outputs.member_of", { name: this._outputName(otherLeader) }) : "",
-        action: "group-toggle",
-      });
-    }).join("");
-    return `
-      <div class="out-section-title">${this._tf("outputs.group_of", { name: this._esc(this._outputName(leader)) })}</div>
-      <div class="out-grid">${tiles || `<div class="out-empty">${this._t("outputs.no_other_outputs")}</div>`}</div>
-      ${this._renderOfflineToggle()}
-      ${this._renderPresetChips("group")}
-      ${this._renderOutVolumes(leader, members)}`;
-  }
-
-  _renderOutVolumes(leader, members) {
-    const ids = [leader, ...members];
-    const pct = (eid) => Math.round((this._hass?.states[eid]?.attributes?.volume_level ?? 0) * 100);
-    const groupVol = Math.round(ids.reduce((sum, id) => sum + pct(id), 0) / ids.length);
-    const row = (eid, label, isGroup = false) => {
-      const muted = !isGroup && this._hass?.states[eid]?.attributes?.is_volume_muted;
-      const value = isGroup ? groupVol : pct(eid);
-      return `
-        <div class="out-vol-row${isGroup ? " group" : ""}">
-          <span class="out-vol-name" title="${this._esc(isGroup ? label : this._outputFullName(eid))}">${this._esc(label)}</span>
-          ${isGroup ? `<span class="out-vol-icon">${ICONS.group}</span>` : `<button type="button" class="out-mute${muted ? " on" : ""}" data-mute="${this._esc(eid)}" title="${this._t("btns.mute")}">${muted ? ICONS.volumeMute : ICONS.volumeHigh}</button>`}
-          <button type="button" class="out-vol-step" data-step="-1" title="${this._t("outputs.volume_down")}">${ICONS.minus}</button>
-          <input type="range" min="0" max="100" value="${value}" ${isGroup ? `data-group-vol="${this._esc(eid)}"` : `data-vol="${this._esc(eid)}"`}>
-          <button type="button" class="out-vol-step" data-step="1" title="${this._t("outputs.volume_up")}">${ICONS.plus}</button>
-          <span class="out-vol-pct">${value}%</span>
-        </div>`;
-    };
-    return `
-      <div class="out-section-title">${this._t("outputs.volumes")}</div>
-      <div class="out-volumes${this._volumeControls() === "auto" ? "" : ` vol-${this._volumeControls()}`}">
-        ${members.length ? row(leader, this._t("outputs.group_volume"), true) : ""}
-        ${ids.map(id => row(id, this._outputName(id))).join("")}
-      </div>`;
-  }
-
-  _renderOutControl() {
-    const ids = this._panelOutputIds({ includeOffline: this._showOffline });
-    const leaders = ids.filter(id => !this._outputInfo(id)?.leader);
-    const isActive = (id) => ["playing", "paused"].includes(this._hass?.states[id]?.state);
-    const sessions = leaders.filter(isActive);
-    const others = leaders.filter(id => !isActive(id));
-    const activeLeader = this._activePlayer ? this._groupLeaderOf(this._activePlayer) : null;
-    const pinned = this._loadPref("mml_default_player");
-    const pinBtn = (eid) => `<button type="button" class="out-pin${pinned === eid ? " on" : ""}" data-pin="${this._esc(eid)}" title="${this._t(pinned === eid ? "outputs.unpin" : "outputs.pin")}">${ICONS.pin}</button>`;
-    const sessionRow = (eid) => {
-      const a = this._hass.states[eid].attributes || {};
-      const group = [eid, ...this._groupMembersOf(eid)];
-      const art = a.entity_picture
-        ? `<img src="${this._esc(this._resolveImageUrl(a.entity_picture))}" alt="" loading="lazy">`
-        : `<ha-icon icon="${this._esc(this._outputIcon(eid))}"></ha-icon>`;
-      const np = a.media_title ? `${a.media_title}${a.media_artist ? ` — ${a.media_artist}` : ""}` : this._stateLabel(eid);
-      return `
-        <div class="out-session${eid === activeLeader ? " active" : ""}" data-eid="${this._esc(eid)}" data-action="control">
-          <div class="out-session-art">${art}</div>
-          <div class="out-session-text">
-            <div class="out-session-names">${this._esc(group.map(id => this._outputName(id)).join(" + "))}</div>
-            <div class="out-session-np">${this._hass.states[eid].state === "playing" ? ICONS.play : ICONS.pause}<span>${this._esc(np)}</span></div>
-          </div>
-          ${pinBtn(eid)}
-        </div>`;
-    };
-    const othersHa = this._config.show_other_players
-      ? this._panelOutputIds({ includeOthers: true }).filter(id => !this._hass.states[id].attributes?.mass_player_id)
-      : [];
-    return `
-      <div class="out-section-title">${this._t("outputs.sessions")}</div>
-      ${sessions.length ? `<div class="out-sessions">${sessions.map(sessionRow).join("")}</div>` : `<div class="out-empty">${this._t("outputs.no_sessions")}</div>`}
-      ${others.length ? `
-        <div class="out-section-title">${this._t("outputs.other_outputs")}</div>
-        <div class="out-grid">${others.map(eid => this._renderOutTile(eid, { selected: eid === activeLeader, action: "control", extra: pinBtn(eid) })).join("")}</div>` : ""}
-      ${this._renderOfflineToggle()}
-      ${othersHa.length ? `
-        <div class="out-section-title">${this._t("outputs.other_players")}</div>
-        <div class="out-grid">${othersHa.map(eid => this._renderOutTile(eid, { selected: eid === this._activePlayer, action: "control" })).join("")}</div>` : ""}`;
-  }
-
-  _renderOutFooter(mode) {
-    if (mode === "switch") {
-      const sel = [...this._switchSel];
-      const leader = this._activePlayer ? this._groupLeaderOf(this._activePlayer) : null;
-      const current = leader ? [leader, ...this._groupMembersOf(leader)] : [];
-      const unchanged = sel.length === current.length && sel.every(id => current.includes(id)) && sel.includes(leader);
-      const label = !sel.length ? this._t("outputs.select_hint")
-        : sel.length === 1 ? this._tf("outputs.switch_to_one", { name: this._outputName(sel[0]) })
-          : this._tf("outputs.switch_to_many", { n: sel.length });
-      return `<div class="out-foot"><button type="button" class="out-primary" data-do-switch ${!sel.length || unchanged ? "disabled" : ""}>${this._esc(label)}</button></div>`;
-    }
-    if (mode === "group") {
-      const leader = this._activePlayer ? this._groupLeaderOf(this._activePlayer) : null;
-      if (!leader) return "";
-      const members = this._groupMembersOf(leader);
-      if (this._presetEditing) {
-        return `
-          <div class="out-foot">
-            <input type="text" class="out-preset-input" maxlength="40" placeholder="${this._t("outputs.preset_name")}">
-            <button type="button" class="out-primary" data-save-preset>${this._t("outputs.save")}</button>
-            <button type="button" class="out-secondary" data-cancel-preset>${this._t("outputs.cancel")}</button>
-          </div>`;
-      }
-      return `
-        <div class="out-foot">
-          <button type="button" class="out-secondary" data-edit-preset ${members.length ? "" : "disabled"}>${ICONS.star} ${this._t("outputs.save_preset")}</button>
-          <button type="button" class="out-secondary danger" data-dissolve ${members.length ? "" : "disabled"}>${this._t("outputs.dissolve")}</button>
-        </div>`;
-    }
-    return "";
+      <div class="out-presets">${chips}${this._presetEditing ? "" : save}</div>
+      ${this._presetEditing ? save : ""}`;
   }
 
   /* Card option volume_controls (4.19.0); an unknown value falls back to "auto". */
@@ -5128,41 +5120,130 @@ class MyMusicLibraryCard extends HTMLElement {
     return VOLUME_CONTROLS.includes(v) ? v : "auto";
   }
 
-  _applyOutVolume(range) {
-    if (range.dataset.vol) {
-      this._hass.callService("media_player", "volume_set", { entity_id: range.dataset.vol, volume_level: Number(range.value) / 100 });
-    } else if (range.dataset.groupVol) {
-      this._outputAction({ action: "group_volume", leader: range.dataset.groupVol, volume: Number(range.value) }, { reload: false });
+  /* One volume row per output of the group, under the card's own volume slider (⋮ button). */
+  _renderOutVolumes(ids) {
+    const pct = (eid) => Math.round((this._hass?.states[eid]?.attributes?.volume_level ?? 0) * 100);
+    const row = (eid) => {
+      const muted = this._hass?.states[eid]?.attributes?.is_volume_muted;
+      const value = pct(eid);
+      return `
+        <div class="out-vol-row">
+          <span class="out-vol-name" title="${this._esc(this._outputFullName(eid))}">${this._esc(this._outputName(eid))}</span>
+          <button type="button" class="out-mute${muted ? " on" : ""}" data-mute="${this._esc(eid)}" title="${this._t("btns.mute")}">${muted ? ICONS.volumeMute : ICONS.volumeHigh}</button>
+          <button type="button" class="out-vol-step" data-step="-1" title="${this._t("outputs.volume_down")}">${ICONS.minus}</button>
+          <input type="range" min="0" max="100" value="${value}" data-vol="${this._esc(eid)}">
+          <button type="button" class="out-vol-step" data-step="1" title="${this._t("outputs.volume_up")}">${ICONS.plus}</button>
+          <span class="out-vol-pct">${value}%</span>
+        </div>`;
+    };
+    return `<div class="out-volumes${this._volumeControls() === "auto" ? "" : ` vol-${this._volumeControls()}`}">${ids.map(row).join("")}</div>`;
+  }
+
+  /* Outputs whose volume the card's slider sets: the controlled one and its group. */
+  _volumeGroupIds() {
+    if (!this._activePlayer) return [];
+    const leader = this._groupLeaderOf(this._activePlayer);
+    return [leader, ...this._groupMembersOf(leader)];
+  }
+
+  /* Card slider value: the output's volume, a group's average (what MA's group volume moves). */
+  _cardVolume() {
+    const ids = this._volumeGroupIds();
+    if (ids.length < 2) return Math.round((this._getActiveState()?.attributes?.volume_level ?? 0) * 100);
+    const levels = ids.map(id => this._hass?.states[id]?.attributes?.volume_level ?? 0);
+    return Math.round(levels.reduce((a, b) => a + b, 0) / levels.length * 100);
+  }
+
+  _setCardVolume(value) {
+    const ids = this._volumeGroupIds();
+    if (ids.length > 1) {
+      this._outputAction({ action: "group_volume", leader: ids[0], volume: Number(value) }, { reload: false });
+    } else {
+      this._callService("volume_set", { volume_level: Number(value) / 100 });
     }
   }
 
-  _bindOutputPanel(card, panel) {
-    const pop = () => panel.querySelector(".out-info-pop");
-    panel.addEventListener("pointerdown", (e) => {
+  /* ⋮ next to the card's volume: per-output volumes of the controlled group. */
+  _updateVolumeDetail(card) {
+    const ids = this._volumeGroupIds();
+    const grouped = ids.length > 1;
+    if (!grouped) this._volDetailOpen = false;
+    card.querySelectorAll("#btn-vol-expand").forEach(btn => {
+      btn.hidden = !grouped;
+      btn.classList.toggle("active", !!this._volDetailOpen);
+    });
+    const detail = card.querySelector("#vol-detail");
+    if (!detail) return;
+    detail.hidden = !this._volDetailOpen;
+    if (!this._volDetailOpen) {
+      this._volDetailSig = null;
+      return;
+    }
+    if (this._outDragging || Date.now() < (this._outVolHoldUntil || 0)) return;
+    const sig = ids.map(id => {
+      const a = this._hass?.states[id]?.attributes || {};
+      return `${id}:${a.volume_level}:${a.is_volume_muted}`;
+    }).join("|") + this._volumeControls();
+    if (sig === this._volDetailSig) return;
+    this._volDetailSig = sig;
+    detail.innerHTML = this._renderOutVolumes(ids);
+    if (!detail._mmlBound) {
+      detail._mmlBound = true;
+      this._bindVolumeRows(detail);
+    }
+  }
+
+  _applyOutVolume(range) {
+    if (range.dataset.vol) {
+      this._hass.callService("media_player", "volume_set", { entity_id: range.dataset.vol, volume_level: Number(range.value) / 100 });
+    }
+  }
+
+  /* Per-output volume rows: slider (sent on release), – / + buttons, mute. */
+  _bindVolumeRows(el) {
+    el.addEventListener("pointerdown", (e) => {
       if (e.target.matches('input[type="range"]')) this._outDragging = true;
     });
-    panel.addEventListener("input", (e) => {
+    el.addEventListener("input", (e) => {
       const pct = e.target.closest(".out-vol-row")?.querySelector(".out-vol-pct");
       if (pct && e.target.matches('input[type="range"]')) pct.textContent = `${e.target.value}%`;
     });
-    panel.addEventListener("change", (e) => {
+    el.addEventListener("change", (e) => {
       const t = e.target;
       if (!t.matches('input[type="range"]')) return;
       this._outDragging = false;
       this._applyOutVolume(t);
     });
+    el.addEventListener("click", (e) => {
+      const t = e.target;
+      let btn;
+      if ((btn = t.closest(".out-vol-step"))) {
+        const range = btn.closest(".out-vol-row")?.querySelector('input[type="range"]');
+        if (!range) return;
+        const value = Math.max(0, Math.min(100, Number(range.value) + Number(btn.dataset.step) * OUT_VOLUME_STEP));
+        if (value === Number(range.value)) return;
+        range.value = String(value);
+        const pct = btn.closest(".out-vol-row").querySelector(".out-vol-pct");
+        if (pct) pct.textContent = `${value}%`;
+        // Successive taps build on the displayed value: hold the re-render until HA has caught up.
+        this._outVolHoldUntil = Date.now() + OUT_VOLUME_HOLD_MS;
+        this._applyOutVolume(range);
+      } else if ((btn = t.closest(".out-mute"))) {
+        const eid = btn.dataset.mute;
+        this._hass.callService("media_player", "volume_mute", { entity_id: eid, is_volume_muted: !this._hass.states[eid]?.attributes?.is_volume_muted });
+      }
+    });
+  }
+
+  _bindOutputPanel(card, panel) {
+    const pop = () => panel.querySelector(".out-info-pop");
     panel.addEventListener("click", (e) => {
       const t = e.target;
       const popEl = pop();
-      if (popEl && !popEl.hidden && !t.closest(".out-info-pop") && !t.closest(".out-info")) popEl.hidden = true;
+      if (popEl && !popEl.hidden && !t.closest(".out-info-pop") && !t.closest(".out-info") && !t.closest(".out-profile-btn")) popEl.hidden = true;
       const btn = (sel) => t.closest(sel);
       let el;
-      if ((el = btn(".out-mode"))) {
-        this._outputMode = el.dataset.mode;
-        this._switchSel = new Set();
-        this._presetEditing = false;
-        this._renderOutputPanel(card);
-      } else if (btn(".out-close")) {
+      if (btn(".out-close")) {
         this._closeOutputPanel(card);
       } else if ((el = btn(".out-info"))) {
         e.stopPropagation();
@@ -5176,41 +5257,25 @@ class MyMusicLibraryCard extends HTMLElement {
         if (this._loadPref("mml_default_player") === eid) this._removePref("mml_default_player");
         else this._savePref("mml_default_player", eid);
         this._renderOutputPanel(card);
-      } else if ((el = btn(".out-vol-step"))) {
-        const range = el.closest(".out-vol-row")?.querySelector('input[type="range"]');
-        if (!range) return;
-        const value = Math.max(0, Math.min(100, Number(range.value) + Number(el.dataset.step) * OUT_VOLUME_STEP));
-        if (value === Number(range.value)) return;
-        range.value = String(value);
-        const pct = el.closest(".out-vol-row").querySelector(".out-vol-pct");
-        if (pct) pct.textContent = `${value}%`;
-        // Successive taps build on the displayed value: hold the panel re-render until HA has caught up.
-        this._outVolHoldUntil = Date.now() + OUT_VOLUME_HOLD_MS;
-        this._applyOutVolume(range);
-      } else if ((el = btn(".out-mute"))) {
-        const eid = el.dataset.mute;
-        this._hass.callService("media_player", "volume_mute", { entity_id: eid, is_volume_muted: !this._hass.states[eid]?.attributes?.is_volume_muted });
-      } else if ((el = btn(".out-profile"))) {
-        const eid = this._activePlayer;
-        this._setOutputProfile(eid, el.dataset.profile);
-        this._showToast(this._tf("outputs.listening_as", {
-          output: this._outputName(eid),
-          name: this._identityName() || this._switchProfiles.find(p => p.id === this._ownProfileId)?.name || "",
-        }));
-        this._renderOutputPanel(card);
+      } else if ((el = btn("[data-group-add]"))) {
+        if (!el.disabled) this._groupAdd(el.dataset.groupAdd);
+      } else if ((el = btn("[data-group-rem]"))) {
+        this._groupRemove(el.dataset.groupRem);
+      } else if ((el = btn("[data-take]"))) {
+        if (!el.disabled) this._takeMusicTo(card, el.dataset.take);
+      } else if ((el = btn(".out-profile-btn"))) {
+        e.stopPropagation();
+        const p = pop();
+        if (p && !p.hidden && p.dataset.for === el.dataset.profileFor) p.hidden = true;
+        else this._showProfileMenu(panel, el);
+      } else if ((el = btn("[data-pick-profile]"))) {
+        this._pickOutputProfile(card, el.dataset.for, el.dataset.pickProfile);
       } else if ((el = btn(".out-chip-del"))) {
         e.stopPropagation();
         const preset = this._presets.find(p => p.id === el.dataset.delPreset);
         if (preset && confirm(this._tf("outputs.delete_preset_confirm", { name: preset.name }))) {
           this._outputAction({ action: "delete_preset", id: preset.id });
         }
-      } else if ((el = btn(".out-chip"))) {
-        this._applyPreset(card, this._presets.find(p => p.id === el.dataset.preset));
-      } else if (btn("[data-toggle-offline]")) {
-        this._showOffline = !this._showOffline;
-        this._renderOutputPanel(card);
-      } else if (btn("[data-do-switch]")) {
-        this._doSwitch(card);
       } else if (btn("[data-edit-preset]")) {
         this._presetEditing = true;
         this._renderOutputPanel(card);
@@ -5220,62 +5285,94 @@ class MyMusicLibraryCard extends HTMLElement {
         this._renderOutputPanel(card);
       } else if (btn("[data-save-preset]")) {
         this._saveCurrentGroupAsPreset(card, panel.querySelector(".out-preset-input")?.value || "");
-      } else if (btn("[data-dissolve]")) {
-        const leader = this._groupLeaderOf(this._activePlayer);
-        this._outputAction({ action: "set_members", leader, remove: this._groupMembersOf(leader) });
-      } else if ((el = btn(".out-tile, .out-session"))) {
-        if (el.getAttribute("aria-disabled") === "true") return;
-        this._onOutputTileClick(card, el.dataset.action, el.dataset.eid);
+      } else if ((el = btn(".out-chip"))) {
+        this._applyPreset(card, this._presets.find(p => p.id === el.dataset.preset));
+      } else if ((el = btn("[data-control]"))) {
+        this._controlOutput(card, el.dataset.control);
       }
     });
     panel.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && e.target.matches(".out-preset-input")) this._saveCurrentGroupAsPreset(card, e.target.value);
+      else if ((e.key === "Enter" || e.key === " ") && e.target.matches("[data-control]")) {
+        e.preventDefault();
+        this._controlOutput(card, e.target.dataset.control);
+      }
       if (e.key === "Escape") this._closeOutputPanel(card);
     });
   }
 
-  _onOutputTileClick(card, action, eid) {
-    if (action === "switch-toggle") {
-      if (this._switchSel.has(eid)) this._switchSel.delete(eid);
-      else this._switchSel.add(eid);
-      this._renderOutputPanel(card);
-    } else if (action === "group-toggle") {
-      const leader = this._groupLeaderOf(this._activePlayer);
-      const inGroup = this._groupMembersOf(leader).includes(eid);
-      this._outputAction({ action: "set_members", leader, [inGroup ? "remove" : "add"]: [eid] });
-    } else if (action === "control") {
-      this._setActivePlayerTo(eid);
-      // With profiles to borrow, stay open: the account for this output is picked right above.
-      if (this._switchProfiles) this._renderOutputPanel(card);
-      else this._closeOutputPanel(card);
+  /* Name of a row: the card controls that output — a member's whole group. Nothing else changes. */
+  _controlOutput(card, eid) {
+    this._setActivePlayerTo(this._groupLeaderOf(eid));
+    this._renderOutputPanel(card);
+  }
+
+  async _groupAdd(eid) {
+    if (!this._activePlayer) return;
+    const leader = this._groupLeaderOf(this._activePlayer);
+    const previous = this._outputInfo(eid)?.leader;
+    const stopped = !previous && this._isActiveState(eid) ? this._hass.states[eid].attributes?.media_title : null;
+    const ok = await this._outputAction({ action: "set_members", leader, add: [eid] });
+    if (!ok) return;
+    if (previous && previous !== leader) {
+      this._showToast(this._tf("outputs.left_group", { name: this._outputName(eid), leader: this._outputName(previous) }), 4000, { info: true });
+    } else if (stopped) {
+      this._showToast(this._tf("outputs.joined_stopped", { name: this._outputName(eid), title: stopped }), 4000, { info: true });
     }
   }
 
-  async _doSwitch(card) {
-    const targets = [...this._switchSel];
-    if (!targets.length || !this._activePlayer) return;
-    const source = this._groupLeaderOf(this._activePlayer);
-    const ok = await this._outputAction({ action: "transfer", source, targets });
-    if (!ok) return;
-    const names = targets.map(id => this._outputName(id)).join(" + ");
-    this._showToast(this._tf("outputs.switched", { name: names }));
-    // Control follows the music: the new group's leader (the source when it stays in).
-    this._setActivePlayerTo(targets.includes(source) ? source : targets[0]);
-    this._closeOutputPanel(card);
+  _groupRemove(eid) {
+    if (!this._activePlayer) return;
+    this._outputAction({ action: "set_members", leader: this._groupLeaderOf(this._activePlayer), remove: [eid] });
   }
 
+  /* ⇥ : the controlled music moves to `eid` alone; the card follows it. Undo moves it back. */
+  async _takeMusicTo(card, eid) {
+    if (!this._activePlayer) return;
+    const source = this._groupLeaderOf(this._activePlayer);
+    const before = [source, ...this._groupMembersOf(source)];
+    const ok = await this._outputAction({ action: "transfer", source, targets: [eid] });
+    if (!ok) return;
+    this._setActivePlayerTo(eid);
+    this._renderOutputPanel(card);
+    this._showToast(this._tf("outputs.switched", { name: this._outputName(eid) }), UNDO_TOAST_MS, {
+      info: true,
+      label: this._t("outputs.undo"),
+      run: () => this._undoTake(card, eid, before),
+    });
+  }
+
+  async _undoTake(card, from, group) {
+    const ok = await this._outputAction({ action: "transfer", source: from, targets: group });
+    if (!ok) return;
+    this._setActivePlayerTo(group[0]);
+    this._renderOutputPanel(card);
+  }
+
+  /* Favorite group: it plays the controlled music. Moved there when it plays elsewhere,
+     else the group is set to the favorite's outputs (and the card controls it). */
   _applyPreset(card, preset) {
     if (!preset) return;
     const wanted = [preset.leader, ...preset.members].filter(id => this._isOfferedOutput(id));
-    if (this._outputMode === "switch") {
-      this._switchSel = new Set(wanted);
+    if (!wanted.length) return;
+    const ctl = this._activePlayer ? this._groupLeaderOf(this._activePlayer) : null;
+    if (ctl && this._isActiveState(ctl) && !wanted.includes(ctl)) {
+      this._outputAction({ action: "transfer", source: ctl, targets: wanted }).then(ok => {
+        if (!ok) return;
+        this._setActivePlayerTo(wanted[0]);
+        this._renderOutputPanel(card);
+        this._showToast(this._tf("outputs.switched", { name: preset.name }), 4000, { info: true });
+      });
+      return;
+    }
+    const leader = ctl && wanted.includes(ctl) ? ctl : wanted[0];
+    const members = this._groupMembersOf(leader);
+    const add = wanted.filter(id => id !== leader && !members.includes(id) && this._canGroup(leader, id));
+    const remove = members.filter(id => !wanted.includes(id));
+    if (add.length || remove.length) this._outputAction({ action: "set_members", leader, add, remove });
+    if (leader !== ctl) {
+      this._setActivePlayerTo(leader);
       this._renderOutputPanel(card);
-    } else if (this._outputMode === "group") {
-      const leader = this._groupLeaderOf(this._activePlayer);
-      const members = this._groupMembersOf(leader);
-      const add = wanted.filter(id => id !== leader && !members.includes(id) && this._canGroup(leader, id));
-      const remove = members.filter(id => !wanted.includes(id));
-      if (add.length || remove.length) this._outputAction({ action: "set_members", leader, add, remove });
     }
   }
 
@@ -5286,7 +5383,7 @@ class MyMusicLibraryCard extends HTMLElement {
     const ok = await this._outputAction({ action: "save_preset", name, leader, members: this._groupMembersOf(leader) });
     if (ok) {
       this._presetEditing = false;
-      this._showToast(this._tf("outputs.preset_saved", { name }));
+      this._showToast(this._tf("outputs.preset_saved", { name }), 4000, { info: true });
     }
   }
 
@@ -5305,6 +5402,40 @@ class MyMusicLibraryCard extends HTMLElement {
     pop.innerHTML = `
       <div class="out-info-title">${this._esc(this._outputFullName(eid))}</div>
       ${rows.map(([k, v]) => `<div class="out-info-row"><span>${this._esc(k)}</span><span>${this._esc(v)}</span></div>`).join("")}`;
+    pop.dataset.for = "";
+    this._placeOutPop(panel, btn, pop);
+  }
+
+  /* Profiles this user may use, for one group leader's row; the current one ticked. */
+  _showProfileMenu(panel, btn) {
+    const eid = btn.dataset.profileFor;
+    const pop = panel.querySelector(".out-info-pop");
+    if (!pop || !this._switchProfiles) return;
+    const current = this._outputProfileId(eid);
+    pop.innerHTML = `
+      <div class="out-info-title">${this._esc(this._tf("outputs.profile_on", { name: this._outputName(eid) }))}</div>
+      ${this._switchProfiles.map(p => `
+        <button type="button" class="out-pop-item${p.id === current ? " sel" : ""}${p.connected ? "" : " down"}" data-pick-profile="${this._esc(p.id)}" data-for="${this._esc(eid)}">
+          <span class="out-pop-check">${p.id === current ? ICONS.check : ""}</span>
+          <span>${this._esc(this._tf("outputs.profile_label", { name: p.name }))}${p.connected ? "" : ` (${this._t("outputs.profile_down")})`}</span>
+        </button>`).join("")}`;
+    pop.dataset.for = eid;
+    this._placeOutPop(panel, btn, pop);
+  }
+
+  /* The profile of a group (stored on its leader; members follow it). The card's tabs only change
+     account when that group is the one the card controls (_syncIdentity looks at the active output). */
+  _pickOutputProfile(card, eid, id) {
+    for (const m of this._groupMembersOf(eid)) delete this._outputProfiles[m];
+    this._setOutputProfile(eid, id);
+    const pop = card.querySelector("#out-panel .out-info-pop");
+    if (pop) pop.hidden = true;
+    this._renderOutputPanel(card);
+    const name = this._switchProfiles?.find(p => p.id === this._outputProfileId(eid))?.name || "";
+    this._showToast(this._tf("outputs.listening_as", { output: this._outputName(eid), name }), 4000, { info: true });
+  }
+
+  _placeOutPop(panel, btn, pop) {
     pop.hidden = false;
     const r = btn.getBoundingClientRect();
     const pr = panel.getBoundingClientRect();
@@ -7360,10 +7491,24 @@ class MyMusicLibraryCard extends HTMLElement {
   }
 
   /* ── Toast ── */
-  _showToast(msg, duration = 4000) {
+  /* opts.info: neutral colours (not an error); opts.label + opts.run: an action button (Undo). */
+  _showToast(msg, duration = 4000, opts = {}) {
     const el = this.shadowRoot?.querySelector("#mml-toast");
     if (!el) return;
-    el.textContent = msg;
+    el.classList.toggle("info", !!opts.info);
+    el.classList.toggle("has-action", !!opts.run);
+    if (opts.run) {
+      el.innerHTML = `<span></span><button type="button" class="mml-toast-btn"></button>`;
+      el.firstChild.textContent = msg;
+      const btn = el.querySelector("button");
+      btn.textContent = opts.label || "OK";
+      btn.addEventListener("click", () => {
+        el.classList.remove("visible");
+        opts.run();
+      }, { once: true });
+    } else {
+      el.textContent = msg;
+    }
     el.classList.add("visible");
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => el.classList.remove("visible"), duration);
@@ -7878,7 +8023,7 @@ class MyMusicLibraryCardEditor extends HTMLElement {
      advanced block only shows/edits whatever is left over, so nothing is
      ever edited in two places at once. */
   static _HANDLED_KEYS = {
-    player: ["type", "id", "label", "icon", "show_in_nav", "show_queue"],
+    player: ["type", "id", "label", "icon", "show_in_nav", "show_queue", "controls_position"],
     queue: ["type", "id", "label", "icon", "show_in_nav"],
     search: ["type", "id", "label", "icon", "show_in_nav", "search_layout"],
     library: ["type", "id", "label", "icon", "show_in_nav", "sections", "layout", "provider", "favorites_only"],
@@ -7940,6 +8085,7 @@ class MyMusicLibraryCardEditor extends HTMLElement {
         ${this._renderShowInNavField(tab, index)}
         ${this._renderTabIdField(tab, index)}`;
     if (tab.type === "player") body += this._renderTabToggle(tab, index, "show_queue", "editor.player_show_queue");
+    if (tab.type === "player") body += this._renderControlsPositionEditor(tab, index);
     if (["library", "discovery", "browse"].includes(tab.type)) body += this._renderProviderEditor(tab, index);
     if (tab.type === "browse") body += this._renderBrowsePathEditor(tab, index);
     if (tab.type === "library") body += this._renderTabToggle(tab, index, "favorites_only", "editor.library_favorites_only");
@@ -7949,6 +8095,18 @@ class MyMusicLibraryCardEditor extends HTMLElement {
     body += this._renderAdvancedBlock(tab, index);
     body += `</div>`;
     return body;
+  }
+
+  /* 4.24.0: player tab `controls_position` (wide player only); the default "queue" isn't stored. */
+  _renderControlsPositionEditor(tab, index) {
+    const current = tab.controls_position === "art" ? "art" : "";
+    return `
+        <div class="editor-row">
+          <label>${this._t("editor.player_controls_position")}</label>
+          <select data-field="controls_position" data-idx="${index}">
+            ${[["", "queue"], ["art", "art"]].map(([v, k]) => `<option value="${v}" ${current === v ? "selected" : ""}>${this._t(`editor.player_controls_position_${k}`)}</option>`).join("")}
+          </select>
+        </div>`;
   }
 
   /* 4.20.0: explicit tab `id` (placeholder: the automatic one), with this tab's conflict if any. */

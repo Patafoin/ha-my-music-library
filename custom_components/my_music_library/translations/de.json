@@ -102,12 +102,10 @@
           "default_player": "Standard-Player",
           "excluded_players": "Ausgeblendete Player",
           "report_missing_players": "Aus Music Assistant verschwundene Player melden",
-          "debug_mode": "Debug-Protokollierung aktivieren",
-          "default_output_mode": "Ausgabe-Panel öffnet mit"
+          "debug_mode": "Debug-Protokollierung aktivieren"
         },
         "data_description": {
           "debug_mode": "Wenn aktiviert, erscheinen detaillierte Protokolle in den HA-Logs (Filter: my_music_library) und in der Browser-Konsole (F12). Wenn deaktiviert, gilt die mit `logger:` in configuration.yaml festgelegte Stufe (HA-Standard: warning). Nach dem Debugging deaktivieren.",
-          "default_output_mode": "Modus, der beim Öffnen des Ausgabe-Panels in der Karte (Ausgabezeile) zuerst angezeigt wird.",
           "report_missing_players": "Zeigt unter Reparaturen eine Warnung mit den Media-Playern, deren Music-Assistant-Player nicht mehr existiert (z. B. ein Lautsprecher, der unter einer anderen ID zurückgekommen ist), und ermöglicht es, sie zu löschen. Player, die Music Assistant selbst entfernt, werden immer sofort gelöscht."
         }
       },
@@ -207,13 +205,6 @@
         "next": "Als Nächstes abspielen",
         "replace_next": "Warteschlange ersetzen, als Nächstes abspielen",
         "add": "Zur Warteschlange hinzufügen"
-      }
-    },
-    "default_output_mode": {
-      "options": {
-        "switch": "Wechseln",
-        "group": "Gruppieren",
-        "control": "Steuern"
       }
     }
   },

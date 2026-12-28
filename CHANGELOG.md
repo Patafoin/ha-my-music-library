@@ -2,6 +2,16 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.25.1 — One list to choose the output
+
+> 4.24.0, 4.25.0 and 4.25.1 are published together: this entry covers them all.
+
+- **New** — the **output panel** is now a single list of your speakers, opened over the whole player tab, instead of the three modes *Switch*, *Group* and *Control* (forum feedback: too many steps). Each row has **+ / −** to add the speaker to the group the card controls or take it out (at once), its **name** to control it (a member: its whole group; a round marker shows which group the card controls), and **⇥** to take the music there alone — same track, same position — with **Undo** for a few seconds. The list starts with the controlled group, then what plays elsewhere, then the available speakers; offline speakers are no longer listed. Favorite groups stay at the bottom: tapping one now makes that group play the music.
+- **New** — profiles per output (several Music Assistant accounts for one user): each group leader of the list shows **"- Profile XYZ ▾"** next to its name; tap it to pick another of your profiles. This replaces the *Listen as* chips at the top of the panel. A group plays under its leader's profile. The card's library, search and discovery follow the profile of the output the card controls only: changing another output's profile doesn't change what the card shows.
+- **New** — with a group, the player's **volume slider sets the whole group** (it used to set the leader only); the button next to it unfolds one volume slider per speaker, which used to be in the panel. The card option `volume_controls` now applies to these sliders.
+- **Removed** — the integration option *Output panel opens on* (`default_output_mode`): there is no mode to open on anymore.
+- **New** — player tab option `controls_position` (*Controls on a wide player* in the visual editor): on a wide card, `art` puts the track and controls back under the cover, with the queue over the whole height on the right. The default, `queue`, keeps the layout of 4.22.0 (controls under the queue). Narrow cards are not affected.
+
 ## 4.23.1
 
 - **Fix** — Browse (tab and library mode): with Music Assistant 2.11, a big library's *Artists* folder stopped around the letter E again. Music Assistant 2.11 now returns 500 items per folder unless asked for more; the card asks for up to 10,000 items again, as in 4.22.0. Older Music Assistant servers are not affected.

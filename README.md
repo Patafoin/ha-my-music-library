@@ -2,7 +2,7 @@
 
 A full-featured Music Assistant player card for Home Assistant: now playing, live queue, search, library and artist pages, playlists, and an output panel to move or group the music between speakers — with its own `media_player` entities for your automations.
 
-![Version](https://img.shields.io/badge/version-4.23.1-blue)
+![Version](https://img.shields.io/badge/version-4.25.1-blue)
 ![HA](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-brightgreen)
 [![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-default-41BDF5)](https://hacs.xyz/)
 
@@ -48,7 +48,7 @@ Step-by-step guide: **[Upgrading from 3.x](#upgrading-from-3x)**.
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Upgrading from 3.x](#upgrading-from-3x)
-- [Integration options](#integration-options) — default player, hidden players, output panel mode, players gone from Music Assistant, debug logging
+- [Integration options](#integration-options) — default player, hidden players, players gone from Music Assistant, debug logging
 - [Profiles — one Music Assistant account per user](#profiles--one-music-assistant-account-per-user)
 - [Adding the card to a dashboard](#adding-the-card-to-a-dashboard)
 - [Card configuration (YAML)](#card-configuration-yaml) — tabs, library sections, playlist tab, nav bar
@@ -65,7 +65,7 @@ Step-by-step guide: **[Upgrading from 3.x](#upgrading-from-3x)**.
 ## What's new in 4.x (since 3.14.0)
 
 - **Browse, pinned folders, exposed tab** (4.20) — a **Browse** tab for every source's own folders, tabs that open **straight on a folder** you picked (copied with the **ⓘ** button), list or cover grid, stable tab `id`s, and an exposed tab entity `select.mml_<card_id>_tab` to drive the card from buttons, conditional cards and automations. See [Browse tab](#browse-tab) and [Exposed tab](#exposed-tab--drive-the-card-from-outside).
-- **Output panel** — see where the music plays and **switch** it to other outputs (same track, same position), **group** outputs with per-output and group volume, **control** any output from the card; favorite groups, power on from the card, a default output per device.
+- **Output panel** — one list of your speakers: **+ / −** to group them, tap a name to **control** it, **⇥** to **take the music** there (same track, same position, with *Undo*); favorite groups, power on from the card, a default output per device. The card's volume slider sets the whole group, with a button for each speaker's volume.
 - **Profiles** (4.9) — each Home Assistant user can browse and play with their own Music Assistant account: their own library, music sources and speakers, and playback from their own streaming account. See [Profiles](#profiles--one-music-assistant-account-per-user).
 - **Own Music Assistant connection and players** — no dependency on the official integration; live `media_player` entities usable in automations, with `my_music_library.play_media` and `my_music_library.transfer_queue` ("the music follows me").
 - **Instant queue** — the queue updates as soon as Music Assistant changes it (pushed, no more delays).
@@ -81,7 +81,7 @@ Details: [Changelog](https://github.com/Patafoin/ha-my-music-library/blob/main/C
 
 ## Features
 
-**Output panel** — switch the music to other speakers, group them with per-speaker and group volume, or pick which one the card controls:
+**Output panel** — group speakers, pick which one the card controls, or take the music to another one, from a single list (screenshot of 4.24 and earlier, with the former Switch / Group / Control modes):
 
 ![Output panel: Switch, Group and Control modes](https://raw.githubusercontent.com/Patafoin/ha-my-music-library/main/images/outputs.png)
 
@@ -91,7 +91,7 @@ Details: [Changelog](https://github.com/Patafoin/ha-my-music-library/blob/main/C
 
 <img src="https://raw.githubusercontent.com/Patafoin/ha-my-music-library/main/images/mobile.png" alt="Phone layout" width="280" align="right">
 
-- **Now Playing** — album art (on the left of a wide card, with the queue and then the track and controls on the right; above the track and controls on a narrow one), track title, artist, progress bar, volume control; a title or artist too long for the player scrolls sideways after 3 seconds, so it can be read in full
+- **Now Playing** — album art (on the left of a wide card, with the queue and then the track and controls on the right — or the controls under the cover with `controls_position: art`; above the track and controls on a narrow one), track title, artist, progress bar, volume control; a title or artist too long for the player scrolls sideways after 3 seconds, so it can be read in full
 - **Playback controls** — play/pause, previous, next, shuffle, repeat (off / all / one) — shuffle and repeat are greyed out while Music Assistant plays a dynamic source (radio, dynamic playlist), which it doesn't allow
 - **Queue** — live queue display alongside the player, updated as soon as Music Assistant changes it (pushed, no polling), persisted server-side per player across page reloads and devices
 - **Search** — full-text search across artists, albums, playlists, radios and tracks via Music Assistant (each radio shows where it comes from: your library, RadioBrowser, TuneIn…); also searches local library (filenames) for more complete results
@@ -103,7 +103,12 @@ Details: [Changelog](https://github.com/Patafoin/ha-my-music-library/blob/main/C
 - **Album tracks** — the list button next to the **+** of every album (library, search, artist page) opens the album's tracks over the card: tap a track to play the album from it, or use its **+** to play it next, add it to the end, play only that track (the queue is replaced) or start a mix
 - **Playlist tab** — a dedicated tab locked to one playlist (picked in the visual editor), showing every track with list/grid view toggle; tapping a track plays it instantly without leaving the tab, thanks to a compact player bar (transport, progress, volume, output row) pinned at the bottom
 - **Own media players** — one `media_player` entity per Music Assistant player, updated live (push), usable in automations and scripts, plus a `my_music_library.play_media` action; announcements and `tts.speak` with resume of the music
-- **Output panel** — the output row under the player shows where the music plays ("Living room + Kitchen") and opens a panel over the player with three modes: **Switch** (move the music — same track, same position — to one or more outputs, which then form a group), **Group** (add outputs to the current group or remove them, with a volume slider per output and one for the whole group; on a phone, each slider gets its own line and **–** / **+** buttons for 2 % steps) and **Control** (see what plays where and pick which output the card controls). Outputs are shown as tiles with an icon, a short name (card alias → Home Assistant area → cleaned-up name; an "i" button shows the full name, entity, model and provider), their state, the group leader's crown, and outputs that can't be grouped together greyed out with the reason. Also: favorite groups ("Whole house"…) saved server-side, turn an output on from its tile, offline outputs hidden behind a link, and a per-device default output (pin)
+- **Output panel** — the output row under the player shows where the music plays ("Living room + Kitchen") and opens a list of your speakers over the whole player tab. It starts with the group the card controls (highlighted), then the groups **playing elsewhere** (with what they play), then the **available** ones; a group's members sit under their leader. Each row has three actions, none of them hidden behind a hover:
+  - **+ / −** (left): add the speaker to the group the card controls — the music plays there too — or take it out. A speaker playing in another group leaves it. **+** is greyed out, with the reason, when Music Assistant can't group them.
+  - **the name**: the card now controls this speaker — or a member's whole group. Nothing else changes in the house. The round marker on the right shows which group the card controls (one per group, on its leader).
+  - **⇥** (right): **take the music there**, alone — same track, same position. The previous speakers stop and the card controls the new one. A message offers **Undo** for a few seconds.
+
+  Names: card alias → Home Assistant area → cleaned-up name (an "i" button shows the full name, entity, model and provider when the name is cut). Also: favorite groups ("Whole house"…) saved server-side — tap one and that group plays the music —, turn a speaker on from its row, and a per-device default output (pin, on the controlled speaker). With a group, the card's **volume slider moves the whole group**; the button next to it unfolds one slider per speaker (on a phone, with **–** / **+** buttons for 2 % steps). Offline speakers are not listed.
 - **Profiles** — Music Assistant accounts given to Home Assistant users: each person sees their own library, music sources and speakers, and plays from their own streaming account; one user can use several profiles, e.g. a user shared by every tablet, each card naming its own (see [Profiles](#profiles--one-music-assistant-account-per-user))
 - **Player exclusion** — hide specific players from the card via integration options; supports wildcard patterns (`media_player.browser_mod_*`)
 - **Exposed tab** — a card with a `card_id` and `expose_tab: true` gets a `select.mml_<card_id>_tab` entity: its state is the tab shown, and changing it changes the tab. Build your own navigation (buttons that light up on the current tab), show other cards next to a given tab, open a tab from an automation; every screen showing that card follows the same tab
@@ -189,10 +194,6 @@ The player the card selects when it opens (until the user picks another one, whi
 Select one or more media player entities to hide from the device picker inside the card. This is useful to exclude virtual players, browser tabs, or any device you do not want to see in the list.
 
 You can also type a **wildcard pattern** (e.g. `media_player.browser_mod_*`) and press **Enter** to exclude all matching players at once.
-
-### Output panel opens on
-
-The mode shown first each time the output panel opens: **Switch** (default), **Group** or **Control**. If you mostly pick which speaker the card controls, choose *Control* to save a tap. Open cards pick up the change when they reload.
 
 ### Report players gone from Music Assistant
 
@@ -294,11 +295,12 @@ show_device_select: false
 
 Everything this card shows and plays goes through that profile's Music Assistant account, whatever the device remembers. A card naming a profile its user may not use (or that doesn't exist) shows a warning, and Home Assistant refuses its requests: it never falls back to another account.
 
-**Or pick it per output.** Without `profile` in the card, a user who may use several profiles picks, **per output**, the profile whose account is used there.
+**Or pick it per output.** Without `profile` in the card, a user who may use several profiles picks, **per output**, the profile whose account is used there. In the output panel, each group leader shows it next to its name — **"Living room - Profile Parents ▾"** —; tap it to choose another one among the profiles you may use. A group plays under its leader's profile.
 
-**Example** — the kitchen tablet is logged in as *Tablet*, whose default profile is on the parents' Music Assistant account, and which is also a user of the child's profile. A child asks for their music in the bathroom: open the output panel, choose the bathroom speaker (in **Control** mode the panel stays open), then under **Listen as** choose the child's profile. While that output is selected, the card shows the child's library, search and discovery, and starts the playback from the child's account. Back on the kitchen speaker, the card is on the tablet's own account again.
+**Example** — the kitchen tablet is logged in as *Tablet*, whose default profile is on the parents' Music Assistant account, and which is also a user of the child's profile. A child asks for their music in the bathroom: open the output panel, tap the bathroom speaker's name (the panel stays open), then tap **Profile Parents ▾** next to it and choose the child's profile. While that output is selected, the card shows the child's library, search and discovery, and starts the playback from the child's account. Back on the kitchen speaker, the card is on the tablet's own account again.
 
-- The choice is remembered **on this device**, for that output, until you pick another profile (or your own) under **Listen as**. The output row shows the profile in use: "Bathroom · Child".
+- The choice is remembered **on this device**, for that output, until you pick another profile (or your own). The output row shows the profile in use: "Bathroom · Child".
+- Changing the profile of the output the card controls switches the card's library, search and discovery to that account at once. Changing it on another output only prepares it: the card stays on the account of the output it controls until you control that other one.
 - Only the profiles this user may use are offered; the right is checked by Home Assistant on each request, not just hidden in the card.
 - A user with no default profile of their own (**Default profile of** left empty everywhere) starts on the first of their profiles by name.
 - The outputs offered are always **the user's own** (their default profile's **Allowed outputs**), never those of the profile in use: the child's music goes to the speakers the tablet may use. Leave the **Players** filter of these Music Assistant accounts empty, or Music Assistant refuses the playback on a speaker outside it.
@@ -431,6 +433,14 @@ To keep the player without its queue (for instance next to a queue-only card), s
 tabs:
   - type: player
     show_queue: false
+```
+
+On a wide card (a player tab at least 800 px wide), the track and controls sit under the queue, on the right of the cover. To keep them under the cover instead, with the queue over the whole height on the right, set `controls_position: art` (*Controls on a wide player* in the visual editor). The default is `queue`. A narrower card always shows the cover above the controls.
+
+```yaml
+tabs:
+  - type: player
+    controls_position: art   # queue (default) | art
 ```
 
 #### Library sections
@@ -568,8 +578,8 @@ nav_buttons_right:
 | `entity` | `string` | — | Pre-select a media_player entity. User's runtime choice is saved in localStorage. With `show_device_select: false`, this output is fixed: it wins over the device's saved or pinned output. |
 | `profile` | `string` | — | Name (or id) of the [profile](#one-home-assistant-user-several-profiles-shared-tablets) this card runs as, among those its Home Assistant user may use. Empty: the user's default profile. |
 | `show_device_select` | `boolean` | `true` | Show the output row at the bottom of the player tab (and in the playlist tab's mini player). Set to `false` to hide it. Hidden anyway when only one player is available (nothing to choose); shown with "No player found" when there is none. |
-| `volume_controls` | `string` | `auto` | Volume rows of the output panel: `slider`, `buttons` (– / + by 2 %, no slider) or `both`, on every screen. `auto`: slider and buttons on a phone, slider alone on a computer. |
-| `show_other_players` | `boolean` | `false` | Also offer Home Assistant media players that are not Music Assistant players (Echo, TV, browser_mod…) — in the output panel's **Control** mode only, since they can't play Music Assistant's queue or join its groups. |
+| `volume_controls` | `string` | `auto` | Per-speaker volume rows (button next to the player's volume slider, when the card controls a group): `slider`, `buttons` (– / + by 2 %, no slider) or `both`, on every screen. `auto`: slider and buttons on a phone, slider alone on a computer. |
+| `show_other_players` | `boolean` | `false` | Also offer Home Assistant media players that are not Music Assistant players (Echo, TV, browser_mod…) — in the output panel, to control them only (no **+ / −** or **⇥**), since they can't play Music Assistant's queue or join its groups. |
 | `devices` | `map` | — | Per-output overrides, keyed by entity ID: `name` (short name shown in the card), `icon` (`mdi:…`), `hidden: true` (never offered by this card). Editable in the visual editor's **Outputs** section. |
 
 ```yaml
@@ -868,7 +878,7 @@ Replaces `music_assistant.play_media` from the official integration (no `media_t
 
 ### `my_music_library.transfer_queue`
 
-Moves what a player is playing — same track, same position — to one or more other players ("the music follows me"). With several targets, the first one leads a group of them all. The source stops. Same as the output panel's **Switch** mode.
+Moves what a player is playing — same track, same position — to one or more other players ("the music follows me"). With several targets, the first one leads a group of them all. The source stops. Same as the output panel's **⇥** button.
 
 | Field | Required | Description |
 |---|---|---|
@@ -925,7 +935,7 @@ custom_components/my_music_library/
 │                        # debug mode toggle
 ├── manifest.json        # Integration metadata (version, dependencies)
 ├── config_flow.py       # UI configuration flow (setup: URL + token, re-authentication,
-│                        # options: default player, hidden players, output panel mode, missing players alert, debug mode;
+│                        # options: default player, hidden players, missing players alert, debug mode;
 │                        # profiles: Music Assistant token ↔ Home Assistant users)
 ├── mass_connection.py   # Own Music Assistant connections (connect, listen, auto-reload)
 ├── profiles.py          # Profiles: one Music Assistant connection per profile, per-request profile
