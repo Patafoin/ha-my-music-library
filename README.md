@@ -2,7 +2,7 @@
 
 A full-featured Music Assistant player card for Home Assistant: now playing, live queue, search, library and artist pages, playlists, and an output panel to move or group the music between speakers — with its own `media_player` entities for your automations.
 
-![Version](https://img.shields.io/badge/version-4.25.1-blue)
+![Version](https://img.shields.io/badge/version-4.25.2-blue)
 ![HA](https://img.shields.io/badge/Home%20Assistant-2026.2%2B-brightgreen)
 [![Marketplace (HACS)](https://img.shields.io/badge/Marketplace%20%28HACS%29-default-41BDF5)](https://hacs.xyz/)
 
@@ -81,9 +81,9 @@ Details: [Changelog](https://github.com/Patafoin/ha-my-music-library/blob/main/C
 
 ## Features
 
-**Output panel** — group speakers, pick which one the card controls, or take the music to another one, from a single list (screenshot of 4.24 and earlier, with the former Switch / Group / Control modes):
+**Output panel** — group speakers, pick which one the card controls, or take the music to another one, from a single list; each group leader shows the profile it plays as, and the card's volume slider drives the whole group (per-speaker sliders one tap away):
 
-![Output panel: Switch, Group and Control modes](https://raw.githubusercontent.com/Patafoin/ha-my-music-library/main/images/outputs.png)
+![Output panel: one list with + / − to group, profile menu per group, group volume on the player](https://raw.githubusercontent.com/Patafoin/ha-my-music-library/main/images/outputs.png)
 
 **Artist page** — your favorites and the full catalog, split into albums, EPs and singles:
 
@@ -299,7 +299,8 @@ Everything this card shows and plays goes through that profile's Music Assistant
 
 **Example** — the kitchen tablet is logged in as *Tablet*, whose default profile is on the parents' Music Assistant account, and which is also a user of the child's profile. A child asks for their music in the bathroom: open the output panel, tap the bathroom speaker's name (the panel stays open), then tap **Profile Parents ▾** next to it and choose the child's profile. While that output is selected, the card shows the child's library, search and discovery, and starts the playback from the child's account. Back on the kitchen speaker, the card is on the tablet's own account again.
 
-- The choice is remembered **on this device**, for that output, until you pick another profile (or your own). The output row shows the profile in use: "Bathroom · Child".
+- Since 4.25.2 the choice is kept **by Home Assistant**, for that output, and **shared by every card and every device**, until someone picks another profile. Each person only sees it when it is a profile they may use themselves: if a parent puts their own profile on the child's speaker, the child's card doesn't show it (nor uses it), it stays on the child's own profile there. Choices made on a device with 4.25.1 or earlier are sent to Home Assistant the first time the card opens. The output row shows the profile in use: "Bathroom · Child".
+- No profile chosen for an output: the profile whose **default player** it is, among yours, else your own default profile.
 - Changing the profile of the output the card controls switches the card's library, search and discovery to that account at once. Changing it on another output only prepares it: the card stays on the account of the output it controls until you control that other one.
 - Only the profiles this user may use are offered; the right is checked by Home Assistant on each request, not just hidden in the card.
 - A user with no default profile of their own (**Default profile of** left empty everywhere) starts on the first of their profiles by name.

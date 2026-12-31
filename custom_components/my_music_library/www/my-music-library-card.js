@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.25.1";
+const CARD_VERSION = "4.25.2";
 // Image key renewed when less than this is left (seconds; it lasts a day, image_access.py)
 const IMAGE_KEY_RENEW_S = 12 * 3600;
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
@@ -205,7 +205,7 @@ const TRANSLATIONS = {
       details: "Details", info_entity: "Entity", info_area: "Area", info_model: "Model", info_provider: "Provider", info_state: "State",
       browser: "Browser", no_outputs: "No Music Assistant output found.",
       action_failed: "Failed: {msg}",
-      profile_label: "Profile {name}", profile_on: "Profile on {name}", change_profile: "Change the profile used on {name}", profile_down: "not connected", listening_as: "{output}: profile {name}",
+      profile_label: "Profile {name}", profile_on: "Profile on {name}", change_profile: "Change the profile used on {name}", profile_down: "not connected", profile_not_saved: "Profile not saved: try again", listening_as: "{output}: profile {name}",
     },
     settings: {
       title: "Settings",
@@ -459,7 +459,7 @@ const TRANSLATIONS = {
       details: "Détails", info_entity: "Entité", info_area: "Pièce", info_model: "Modèle", info_provider: "Fournisseur", info_state: "État",
       browser: "Navigateur", no_outputs: "Aucune sortie Music Assistant trouvée.",
       action_failed: "Échec : {msg}",
-      profile_label: "Profil {name}", profile_on: "Profil sur {name}", change_profile: "Changer le profil utilisé sur {name}", profile_down: "non connecté", listening_as: "{output} : profil {name}",
+      profile_label: "Profil {name}", profile_on: "Profil sur {name}", change_profile: "Changer le profil utilisé sur {name}", profile_down: "non connecté", profile_not_saved: "Profil non enregistré : réessayez", listening_as: "{output} : profil {name}",
     },
     settings: {
       title: "Paramètres",
@@ -713,7 +713,7 @@ const TRANSLATIONS = {
       details: "Details", info_entity: "Entität", info_area: "Bereich", info_model: "Modell", info_provider: "Anbieter", info_state: "Status",
       browser: "Browser", no_outputs: "Keine Music-Assistant-Ausgabe gefunden.",
       action_failed: "Fehlgeschlagen: {msg}",
-      profile_label: "Profil {name}", profile_on: "Profil auf {name}", change_profile: "Profil für {name} ändern", profile_down: "nicht verbunden", listening_as: "{output}: Profil {name}",
+      profile_label: "Profil {name}", profile_on: "Profil auf {name}", change_profile: "Profil für {name} ändern", profile_down: "nicht verbunden", profile_not_saved: "Profil nicht gespeichert: bitte erneut versuchen", listening_as: "{output}: Profil {name}",
     },
     settings: {
       title: "Einstellungen",
@@ -2894,9 +2894,9 @@ class MyMusicLibraryCard extends HTMLElement {
     this._usableProfiles = [];     // profiles this HA user may use [{id, name, connected, default_player}], default first
     this._switchProfiles = null;   // the same when they can be picked per output (2+, no card `profile`), else null
     this._profileMissing = false;  // the card's `profile` option names no profile this user may use
-    this._outputProfiles = (() => { // entity_id → borrowed profile id, on this device (output panel)
-      try { return JSON.parse(this._loadPref("mml_output_profiles") || "{}") || {}; } catch (_) { return {}; }
-    })();
+    this._outputProfiles = {};     // entity_id → profile id chosen for that output, as the server shows it to this user
+    this._outputProfilesUnsub = null; // WS output_profiles/subscribe (only with _switchProfiles)
+    this._outputProfilesLoaded = false; // first push received (migration of the old per-browser choices)
     this._identity = null;         // profile id the content requests currently run as (null = own), see _syncIdentity
     // Per-tab library filter state is in this._libTabState[tabId]
     this._rendered = false;
@@ -3154,6 +3154,7 @@ class MyMusicLibraryCard extends HTMLElement {
     this._marqueeObserver?.disconnect();
     this._marqueeObserver = null;
     this._unsubscribeQueuePush();
+    this._unsubscribeOutputProfiles();
     this._stopTabExpose();
     // Force config re-fetch on next reconnect so excluded_players stays in sync
     // with any options changes made while the card was away from the DOM.
@@ -3179,6 +3180,7 @@ class MyMusicLibraryCard extends HTMLElement {
       if (fixed) this._maConnected = !!fixed.connected;
       this._updateConnectionBanner();
       this._identity = this._effectiveProfileId();
+      if (this._switchProfiles) this._subscribeOutputProfiles();
       await this._fetchProviders();
       if (cfg?.ma_url) {
         this._maUrl = cfg.ma_url.replace(/\/$/, "");
@@ -4818,23 +4820,93 @@ class MyMusicLibraryCard extends HTMLElement {
     return id && id !== this._ownProfileId ? id : null;
   }
 
-  /* Profile used on an output (profiles that may switch users): its own choice on this device, else its
-     group leader's (a group plays under its leader's profile), else the user's own default profile. */
+  /* Profile used on an output (profiles that may switch users): the one chosen for it (stored by the
+     server, shared by every card; only this user's profiles reach it), else its group leader's (a group
+     plays under its leader's profile), else the profile whose default player it is, else the user's own. */
   _outputProfileId(eid) {
     const valid = (id) => (id && this._switchProfiles?.some(p => p.id === id) ? id : null);
-    return valid(this._outputProfiles[eid]) || valid(this._outputProfiles[this._groupLeaderOf(eid)]) || this._ownProfileId;
+    const byDefault = (e) => (e && this._switchProfiles?.find(p => p.default_player === e)?.id) || null;
+    const leader = this._groupLeaderOf(eid);
+    return valid(this._outputProfiles[eid]) || valid(this._outputProfiles[leader])
+      || byDefault(eid) || byDefault(leader) || this._ownProfileId;
+  }
+
+  /* ── Profile per output, shared through the server (4.25.2) ── */
+
+  async _subscribeOutputProfiles() {
+    if (this._outputProfilesUnsub || this._outputProfilesSubscribing || !this._hass?.connection) return;
+    this._outputProfilesSubscribing = true;
+    try {
+      const unsub = await this._hass.connection.subscribeMessage(
+        (msg) => this._onOutputProfiles(msg),
+        { type: "my_music_library/output_profiles/subscribe" },
+      );
+      if (!this.isConnected) {
+        Promise.resolve().then(() => unsub()).catch(() => {});
+        return;
+      }
+      this._outputProfilesUnsub = unsub;
+    } catch (err) {
+      this._debugLog("Output profiles unavailable:", err);
+    } finally {
+      this._outputProfilesSubscribing = false;
+    }
+  }
+
+  _unsubscribeOutputProfiles() {
+    const unsub = this._outputProfilesUnsub;
+    this._outputProfilesUnsub = null;
+    if (unsub) Promise.resolve().then(() => unsub()).catch(() => {});
+  }
+
+  _onOutputProfiles(msg) {
+    const outputs = msg && typeof msg.outputs === "object" && msg.outputs ? msg.outputs : {};
+    this._outputProfiles = { ...outputs };
+    if (!this._outputProfilesLoaded) {
+      this._outputProfilesLoaded = true;
+      this._migrateLocalOutputProfiles();
+    }
+    this._syncIdentity();
+    const card = this.shadowRoot?.querySelector(".card-root");
+    if (card) {
+      this._updateDeviceRow(card);
+      const pop = card.querySelector("#out-panel .out-info-pop");
+      if (this._outputPanelOpen && !(pop && !pop.hidden)) this._renderOutputPanel(card);
+    }
+  }
+
+  /* Up to 4.25.1 the choice lived in this browser (localStorage): hand it to the server once,
+     for the outputs that have none there yet, then forget it. */
+  _migrateLocalOutputProfiles() {
+    let local = null;
+    try { local = JSON.parse(this._loadPref("mml_output_profiles") || "null"); } catch (_) { local = null; }
+    if (local === null) return;
+    this._removePref("mml_output_profiles");
+    if (typeof local !== "object") return;
+    for (const [eid, id] of Object.entries(local)) {
+      if (this._outputProfiles[eid] || !this._switchProfiles?.some(p => p.id === id)) continue;
+      this._setOutputProfile(eid, id, { quiet: true });
+    }
   }
 
   _identityName(id = this._identity) {
     return id ? this._switchProfiles?.find(p => p.id === id)?.name || null : null;
   }
 
-  _setOutputProfile(eid, id) {
+  /* Store the profile of an output on the server (null: forget it). Always explicit, own profile
+     included: another user may have put theirs there. Applied here at once, the push confirms it. */
+  _setOutputProfile(eid, id, { quiet = false } = {}) {
     if (!eid) return;
-    if (!id || id === this._ownProfileId) delete this._outputProfiles[eid];
-    else this._outputProfiles[eid] = id;
-    this._savePref("mml_output_profiles", JSON.stringify(this._outputProfiles));
+    const prev = this._outputProfiles[eid];
+    const apply = (v) => { if (v) this._outputProfiles[eid] = v; else delete this._outputProfiles[eid]; };
+    apply(id);
     this._syncIdentity();
+    this._hass?.callWS({ type: "my_music_library/output_profiles/set", entity_id: eid, profile_id: id || null })
+      .catch((err) => {
+        this._debugLog("Output profile not saved:", err);
+        if (this._outputProfiles[eid] === (id || undefined)) { apply(prev); this._syncIdentity(); }
+        if (!quiet) this._showToast(this._t("outputs.profile_not_saved"), 4000);
+      });
   }
 
   // The account changed (output or its profile): what the card shows came from the other one.
@@ -5426,7 +5498,9 @@ class MyMusicLibraryCard extends HTMLElement {
   /* The profile of a group (stored on its leader; members follow it). The card's tabs only change
      account when that group is the one the card controls (_syncIdentity looks at the active output). */
   _pickOutputProfile(card, eid, id) {
-    for (const m of this._groupMembersOf(eid)) delete this._outputProfiles[m];
+    for (const m of this._groupMembersOf(eid)) {
+      if (m !== eid && this._outputProfiles[m]) this._setOutputProfile(m, null, { quiet: true });
+    }
     this._setOutputProfile(eid, id);
     const pop = card.querySelector("#out-panel .out-info-pop");
     if (pop) pop.hidden = true;

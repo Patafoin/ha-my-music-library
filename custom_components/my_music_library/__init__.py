@@ -26,6 +26,7 @@ from homeassistant.loader import async_get_integration
 
 from .api import ImageProxyView, MAThumbnailView, MAQueueView, MusicAssistantBrowseView, MusicAssistantLibraryView, MusicAssistantProvidersView, MusicAssistantRecommendationsView, MusicAssistantSearchView, MusicAssistantSubitemsView, OutputsView, PlayerQueueJumpView, PlayerQueueView
 from .card_tabs import WS_COMMANDS as CARD_TAB_WS_COMMANDS, CardTabs, get_card_tabs
+from .output_profiles import WS_COMMANDS as OUTPUT_PROFILE_WS_COMMANDS, OutputProfiles, get_output_profiles
 from .const import CARD_JS_FILENAME, CARD_URL, CONF_CAN_SWITCH_USER, CONF_DEBUG_MODE, CONF_DEFAULT_PLAYER, CONF_DEFAULT_TAB, CONF_EXCLUDED_PLAYERS, CONF_HA_USER, CONF_HA_USERS, CONF_MA_URL, CONFIG_ENTRY_VERSION, DEFAULT_TAB, DOMAIN, ICON_URL, WS_CONFIG_COMMAND, WS_IMAGE_KEY_COMMAND, WS_SUBSCRIBE_QUEUE_COMMAND
 from .image_access import async_remove_legacy_key, image_key_for
 from .duplicates import ISSUE_DUPLICATE_ENTITIES, async_track_duplicates, async_update_issue
@@ -191,6 +192,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: MyMusicLibraryConfigEntr
         card_tabs = CardTabs(hass)
         await card_tabs.async_load()
         hass.data[DOMAIN]["card_tabs"] = card_tabs
+    # Profile chosen per output (output_profiles.py): shared by every card, loaded once per HA process.
+    if get_output_profiles(hass) is None:
+        output_profiles = OutputProfiles(hass)
+        await output_profiles.async_load()
+        hass.data[DOMAIN]["output_profiles"] = output_profiles
 
     # From here on, failure raises ConfigEntryNotReady/ConfigEntryAuthFailed —
     # everything registered above stays in place so the card can still load and
@@ -295,11 +301,15 @@ async def async_unload_entry(hass: HomeAssistant, entry: MyMusicLibraryConfigEnt
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: MyMusicLibraryConfigEntry) -> None:
-    """The config entry is deleted: forget the exposed cards too (their entities go with the entry)."""
+    """The config entry is deleted: forget the exposed cards and the profiles chosen per output too."""
     if (card_tabs := get_card_tabs(hass)) is None:
         card_tabs = CardTabs(hass)
     await card_tabs.async_remove_store()
     hass.data.get(DOMAIN, {}).pop("card_tabs", None)
+    if (output_profiles := get_output_profiles(hass)) is None:
+        output_profiles = OutputProfiles(hass)
+    await output_profiles.async_remove_store()
+    hass.data.get(DOMAIN, {}).pop("output_profiles", None)
 
 
 async def async_remove_config_entry_device(
@@ -398,7 +408,7 @@ def _register_websocket_commands(hass: HomeAssistant) -> None:
     async_register_command(hass, ws_get_config)
     async_register_command(hass, ws_image_key)
     async_register_command(hass, ws_subscribe_queue)
-    for command in CARD_TAB_WS_COMMANDS:
+    for command in (*CARD_TAB_WS_COMMANDS, *OUTPUT_PROFILE_WS_COMMANDS):
         async_register_command(hass, command)
     _LOGGER.debug("Registered WebSocket commands: %s, %s", WS_CONFIG_COMMAND, WS_SUBSCRIBE_QUEUE_COMMAND)
 

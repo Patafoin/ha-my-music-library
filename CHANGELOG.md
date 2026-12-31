@@ -2,6 +2,13 @@
 
 > **4.8.2 is the first public release of the 4.x line.** Versions 4.0.0 to 4.8.1 were never published: together, the entries from 4.5.0 to 4.8.2 below describe everything 4.8.2 brings since 3.14.0.
 
+## 4.25.2 — Profile per output shared by every device
+
+- **Fix** — the profile picked on an output (**"- Profile XYZ ▾"** in the output panel) was only remembered by the browser it was picked in: another tablet or phone still showed the user's own profile there. It is now kept by Home Assistant and shared by every card. Each user only sees, and plays with, a profile they may use: a profile picked by someone else that they may not use is left out, and their card stays on their own profile on that output. Choices made in a browser with 4.25.1 are handed over to Home Assistant the first time the card opens.
+- **New** — an output with no profile chosen uses the profile whose **default player** it is (among the user's profiles), else the user's own default profile.
+- Widened the allowed range of `music-assistant-client` to below `1.13` (was below `1.11`): Home Assistant's own Music Assistant integration now requires `1.12.0`, which the former range refused. Tested against `1.12.0` with no regression.
+- A full Home Assistant restart is needed after the update.
+
 ## 4.25.1 — One list to choose the output
 
 > 4.24.0, 4.25.0 and 4.25.1 are published together: this entry covers them all.
