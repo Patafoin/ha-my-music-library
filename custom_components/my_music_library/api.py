@@ -162,7 +162,7 @@ def _serialize_search_results(results: Any) -> dict:
     safe = _to_json_safe(results)
     if isinstance(safe, dict):
         # MA names the radio list "radio" (singular)
-        for key in ("tracks", "artists", "albums", "playlists", "radio"):
+        for key in ("tracks", "artists", "albums", "playlists", "radio", "podcasts", "audiobooks"):
             for item in safe.get(key) or []:
                 if isinstance(item, dict):
                     item["thumbnail"] = _item_thumb_url(item)
@@ -242,6 +242,8 @@ _LIBRARY_SEARCH_METHODS: dict[str, str] = {
     "tracks": "get_library_tracks",
     "playlists": "get_library_playlists",
     "radio": "get_library_radios",
+    "podcasts": "get_library_podcasts",
+    "audiobooks": "get_library_audiobooks",
 }
 
 
@@ -253,7 +255,7 @@ async def _search_library(mass: Any, query: str, limit: int) -> dict[str, list]:
     another account's library (MA 2.10.7, keyed per user on MA's dev branch). The
     library listings aren't cached and keep to the caller's own library.
     """
-    keys = list(_LIBRARY_SEARCH_METHODS)
+    keys = [key for key, method in _LIBRARY_SEARCH_METHODS.items() if hasattr(mass.music, method)]
     found = await asyncio.gather(
         *(getattr(mass.music, _LIBRARY_SEARCH_METHODS[key])(search=query, limit=limit) for key in keys),
         return_exceptions=True,

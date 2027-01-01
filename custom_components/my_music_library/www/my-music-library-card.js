@@ -5,7 +5,7 @@
  * @version 1.0.0
  */
 
-const CARD_VERSION = "4.25.2";
+const CARD_VERSION = "4.26.0";
 // Image key renewed when less than this is left (seconds; it lasts a day, image_access.py)
 const IMAGE_KEY_RENEW_S = 12 * 3600;
 // Player tab title / artist too wide for their box: scroll after this delay, at this speed
@@ -65,6 +65,8 @@ const ICONS = {
   folder: `<svg viewBox="0 0 24 24"><path d="M10 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/></svg>`,
   folderOpen: `<svg viewBox="0 0 24 24"><path d="M20 6h-8l-2-2H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>`,
   home: `<svg viewBox="0 0 24 24"><path d="M10 20v-6h4v6h5v-8h3L12 3 2 12h3v8z"/></svg>`,
+  podcast: `<svg viewBox="0 0 24 24"><path d="M12 1a9 9 0 0 0-3.6 17.25l.4-1.9A7.1 7.1 0 0 1 4.9 10 7.1 7.1 0 0 1 12 2.9 7.1 7.1 0 0 1 19.1 10a7.1 7.1 0 0 1-3.9 6.35l.4 1.9A9 9 0 0 0 12 1zm0 4a5 5 0 0 0-2.6 9.27l.45-2.1A3 3 0 0 1 9 10a3 3 0 0 1 6 0 3 3 0 0 1-.85 2.17l.45 2.1A5 5 0 0 0 12 5zm0 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm-1.5 4.5L9 23h6l-1.5-9.5h-3z"/></svg>`,
+  audiobook: `<svg viewBox="0 0 24 24"><path d="M18 2H6c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 14.5c0 .83-.67 1.5-1.5 1.5S12 17.33 12 16.5s.67-1.5 1.5-1.5c.17 0 .34.03.5.09V9h3v1.5h-2v6zM6 4h5v8l-2.5-1.5L6 12V4z"/></svg>`,
   radio: `<svg viewBox="0 0 24 24"><path d="M20 6H8.3L20.1 3.2 19.6 1.3 2 5.5V20c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-8 11c-1.66 0-3-1.34-3-3s1.34-3 3-3 3 1.34 3 3-1.34 3-3 3z"/></svg>`,
   queue: `<svg viewBox="0 0 24 24"><path d="M3 5.5h18v3H3V5.5zm0 5h18v3H3v-3zm0 5h12v3H3v-3z"/></svg>`,
   remove: `<svg viewBox="0 0 24 24"><path d="M19 6.41L17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z"/></svg>`,
@@ -113,6 +115,7 @@ const TRANSLATIONS = {
       player_label: "Player",
       console_hint: "Check browser console (F12) for details.",
       artists: "Artists", albums: "Albums", tracks: "Tracks", playlists: "Playlists", radios: "Radios",
+      podcasts: "Podcasts", audiobooks: "Audiobooks",
       in_library: "Library",
     },
     lib: {
@@ -367,6 +370,7 @@ const TRANSLATIONS = {
       player_label: "Lecteur",
       console_hint: "Consultez la console du navigateur (F12) pour plus de détails.",
       artists: "Artistes", albums: "Albums", tracks: "Titres", playlists: "Playlists", radios: "Radios",
+      podcasts: "Podcasts", audiobooks: "Livres audio",
       in_library: "Bibliothèque",
     },
     lib: {
@@ -621,6 +625,7 @@ const TRANSLATIONS = {
       player_label: "Player",
       console_hint: "Browser-Konsole (F12) für Details prüfen.",
       artists: "Künstler", albums: "Alben", tracks: "Titel", playlists: "Playlists", radios: "Radios",
+      podcasts: "Podcasts", audiobooks: "Hörbücher",
       in_library: "Bibliothek",
     },
     lib: {
@@ -5687,7 +5692,7 @@ class MyMusicLibraryCard extends HTMLElement {
 
     if (id !== this._searchId) return;
 
-    this._debugLog("Search results:", { tracks: results.tracks?.length, artists: results.artists?.length, albums: results.albums?.length, playlists: results.playlists?.length });
+    this._debugLog("Search results:", { tracks: results.tracks?.length, artists: results.artists?.length, albums: results.albums?.length, playlists: results.playlists?.length, radios: results.radios?.length, podcasts: results.podcasts?.length, audiobooks: results.audiobooks?.length });
     this._searchResults = results;
     this._searchLoading = false;
     this._renderSearchResults(card, this._searchResults);
@@ -5717,13 +5722,16 @@ class MyMusicLibraryCard extends HTMLElement {
     return `/my_music_library/thumb?path=${encodeURIComponent(rawPath)}`;
   }
 
-  /* Parse the result of music_assistant/search WebSocket command.
-     MA returns either a flat {tracks,artists,albums,playlists} or
-     a nested {results: {tracks,...}}. */
+  /* Parse the answer of the search view (MA's SearchResults: flat {tracks,artists,…}
+     or nested {results: {…}}). An empty answer is an empty result, not a failure
+     (issue #29: a podcast-only match used to read as "search unavailable"). */
   _parseMaWsSearchResults(data) {
-    const out = { tracks: [], artists: [], albums: [], playlists: [], radios: [] };
+    const out = { tracks: [], artists: [], albums: [], playlists: [], radios: [], podcasts: [], audiobooks: [] };
     const root = data?.results || data || {};
-    const map = { tracks: "track", artists: "artist", albums: "album", playlists: "playlist", radios: "radio" };
+    const map = {
+      tracks: "track", artists: "artist", albums: "album", playlists: "playlist", radios: "radio",
+      podcasts: "podcast", audiobooks: "audiobook",
+    };
     for (const [key, type] of Object.entries(map)) {
       // MA's SearchResults names the radio list "radio" (singular)
       const items = (key === "radios" ? (root.radio || root.radios) : root[key]) || [];
@@ -5735,15 +5743,21 @@ class MyMusicLibraryCard extends HTMLElement {
           title: item.name || item.title || "",
           subtitle: type === "radio"
             ? this._radioSource(item)
-            : (item.artists?.[0]?.name || item.artist?.name || item.owner_name || ""),
+            : type === "podcast" || type === "audiobook"
+              ? this._spokenSubtitle(item)
+              : (item.artists?.[0]?.name || item.artist?.name || item.owner_name || ""),
           thumbnail: this._makeThumbUrl(rawThumb),
           can_play: true,
         });
       }
     }
-    // Return null if all buckets empty (probably wrong format, try next strategy)
-    const total = Object.values(out).reduce((s, a) => s + a.length, 0);
-    return total > 0 ? out : null;
+    return out;
+  }
+
+  /* Search result subtitle of a podcast / audiobook: its author(s), else its publisher. */
+  _spokenSubtitle(item) {
+    const author = (item.authors || []).map(a => (typeof a === "string" ? a : a?.name)).find(Boolean);
+    return author || item.publisher || "";
   }
 
   /* Search result subtitle of a radio: where it comes from (several stations often share a name:
@@ -5757,7 +5771,7 @@ class MyMusicLibraryCard extends HTMLElement {
   }
 
   _mergeSearchResults(a, b) {
-    const merged = { tracks: [], artists: [], albums: [], playlists: [], radios: [] };
+    const merged = { tracks: [], artists: [], albums: [], playlists: [], radios: [], podcasts: [], audiobooks: [] };
     for (const key of Object.keys(merged)) {
       const items = [...(a[key] || [])];
       const seen = new Set(items.map(i => `${(i.id || "").toLowerCase()}|${(i.title || "").toLowerCase()}`));
@@ -5798,12 +5812,14 @@ class MyMusicLibraryCard extends HTMLElement {
       { key: "albums",    label: this._t("search.albums"),    icon: "album",    card: true },
       { key: "playlists", label: this._t("search.playlists"), icon: "playlist", card: true },
       { key: "radios",    label: this._t("search.radios"),    icon: "radio",    card: true },
+      { key: "podcasts",  label: this._t("search.podcasts"),  icon: "podcast",  card: true },
+      { key: "audiobooks", label: this._t("search.audiobooks"), icon: "audiobook", card: true },
       { key: "tracks",    label: this._t("search.tracks"),    icon: "music",    card: false },
     ];
 
     const populated = sections.filter(s => (results[s.key] || []).length > 0);
     if (populated.length === 0) {
-      el.innerHTML = `<div class="empty-state">${ICONS.search}<p>${this._t("search.no_results")} « ${this._searchQuery} »</p></div>`;
+      el.innerHTML = `<div class="empty-state">${ICONS.search}<p>${this._t("search.no_results")} « ${this._esc(this._searchQuery)} »</p></div>`;
       return;
     }
 
